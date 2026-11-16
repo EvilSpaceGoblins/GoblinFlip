@@ -14,6 +14,7 @@ function UI.SelectPage(name)
     if not UI.pages then return end
     UI.page = name
     for id, page in pairs(UI.pages) do page:SetShown(id == name) end
+    if name == "crafting" and UI.CraftingView then UI.CraftingView.Refresh() end
     UI.Notify("navigation")
 end
 function UI.Open(name)
@@ -25,7 +26,7 @@ function UI.Build(parent)
     local root = CreateFrame("Frame", nil, parent)
     UI.root, UI.pages = root, {}
     root:SetAllPoints()
-    local tabs = {{"trade", "Opportunities"}, {"ledger", "Ledger"}, {"history", "History"}, {"options", "Settings"}, {"health", "Health / setup"}}
+    local tabs = {{"trade", "Opportunities"}, {"crafting", "Crafting"}, {"ledger", "Ledger"}, {"history", "History"}, {"options", "Settings"}, {"health", "Health / setup"}}
     for i, tab in ipairs(tabs) do
         local id = tab[1]
         local b = W.CreateButton(root, GF.L[tab[2]], 132, 24)
@@ -42,13 +43,13 @@ function UI.Build(parent)
     UI.status:SetPoint("TOPRIGHT", -5, -30)
     UI.status:SetJustifyH("LEFT")
     local scan = W.CreateButton(root, GF.L["Scan"], 110, 24)
-    scan:SetPoint("TOPLEFT", 685, 0)
+    scan:SetPoint("TOPLEFT", 830, 0)
     scan:SetScript("OnClick", function() UI.Action(GF.App.RequestScan, GF.App) end)
     local current = W.CreateButton(root, GF.L["Current scan"], 125, 24)
-    current:SetPoint("TOPLEFT", 800, 0)
+    current:SetPoint("TOPLEFT", 945, 0)
     current:SetScript("OnClick", function() GF.App:ClearSnapshotView(); UI.SelectPage("trade") end)
     local cancelScan = W.CreateButton(root, GF.L["Cancel scan"], 115, 24)
-    cancelScan:SetPoint("TOPLEFT", 930, 0)
+    cancelScan:SetPoint("TOPLEFT", 1075, 0)
     cancelScan:SetScript("OnClick", function() GF.App:CancelScan() end)
     local trade = UI.pages.trade
     local scroll, filters = W.CreateScrollFrame(trade, 300)
@@ -73,6 +74,7 @@ function UI.Build(parent)
         local frame = pair[2].Create(UI.pages[pair[1]])
         frame:SetAllPoints()
     end
+    UI.CraftingView.Create(UI.pages.crafting)
     local optionsScroll, optionsContent = W.CreateScrollFrame(UI.pages.options)
     optionsScroll:SetPoint("TOPLEFT")
     optionsScroll:SetPoint("BOTTOMRIGHT", -25, 0)
@@ -117,6 +119,7 @@ function UI.Notify(event)
             view.budget == 0 and "unlimited" or W.FormatMoney(view.budget)))
         if UI.page == "trade" then UI.ResultsTable.Refresh(); UI.BuyPane.Refresh() end
         if UI.page == "ledger" then UI.LedgerView.Refresh() end
+        if UI.page == "crafting" and UI.CraftingView then UI.CraftingView.Refresh() end
         if UI.page == "history" then UI.History.RefreshSnapshots() end
         if UI.page == "health" then
             local lines = {"GoblinFlip " .. GF.version .. " — feature health", ""}

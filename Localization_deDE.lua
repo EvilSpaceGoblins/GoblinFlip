@@ -329,6 +329,9 @@ local deDE = {
     ["Blacklist"] = "Blacklist",
     ["Blacklisted"] = "Auf Blacklist",
     ["Add item from selected row"] = "Artikel aus gewählter Reihe hinzufügen",
+    ["Probe this client's APIs"] = "Diese Client-APIs prüfen",
+    ["Show the price for an item ID"] = "Preis für eine Artikel-ID anzeigen",
+    ["AH cut (%)"] = "AH-Abzug (%)",
 }
 
 -- Apply translations

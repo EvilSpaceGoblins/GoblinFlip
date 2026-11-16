@@ -118,6 +118,36 @@ function Options.CreateGeneralTab()
     end)
     y = y - 34
 
+    label = Widgets.CreateFontString(frame, GF.L["AH cut (%)"], "GameFontNormal")
+    label:SetPoint("TOPLEFT", 0, y)
+    y = y - 18
+
+    Options.ahCutBox = Widgets.CreateEditBox(frame, 60, 24, 3, true)
+    Options.ahCutBox:SetPoint("TOPLEFT", 0, y)
+    Options.ahCutBox:SetScript("OnEnterPressed", function(self)
+        local val = tonumber(self:GetText())
+        if val and val >= 0 and val <= 100 then GF.UI.SetSetting("ahCutPercent", val) end
+        self:SetText(tostring(GF.Settings.Get("ahCutPercent") or 5))
+    end)
+    y = y - 34
+
+    label = Widgets.CreateFontString(frame, GF.L["Price sources (first found wins)"], "GameFontNormal")
+    label:SetPoint("TOPLEFT", 0, y)
+    y = y - 18
+    Options.priceSourceRows = {}
+    for index = 1, 3 do
+        local rowY = y - (index - 1) * 26
+        local row = {}
+        row.label = Widgets.CreateFontString(frame, "", "GameFontHighlightSmall")
+        row.label:SetPoint("TOPLEFT", 0, rowY - 4)
+        row.up = Widgets.CreateButton(frame, GF.L["Up"], 60, 22)
+        row.up:SetPoint("TOPLEFT", 170, rowY)
+        row.down = Widgets.CreateButton(frame, GF.L["Down"], 60, 22)
+        row.down:SetPoint("TOPLEFT", 240, rowY)
+        Options.priceSourceRows[index] = row
+    end
+    y = y - 3 * 26 - 8
+
     -- Allow Commodity Purchase
     Options.commodityCheck = Widgets.CreateCheckButton(frame, GF.L["Commodity purchases (unavailable)"], GF.L["Unavailable: commodity purchase confirmation is not implemented."])
     Options.commodityCheck:SetPoint("TOPLEFT", 0, y)
@@ -509,6 +539,27 @@ function Options.SelectTab(tabId)
     Options.Refresh()
 end
 
+local function movePriceSource(name, delta)
+    local order = GF.Domain.PriceSource.MoveSource(GF.Settings.Get("priceSources"), name, delta)
+    GF.UI.SetSetting("priceSources", order)
+    Options.RefreshPriceSources()
+end
+
+function Options.RefreshPriceSources()
+    local order = GF.Settings.Get("priceSources") or {"scan"}
+    for index, row in ipairs(Options.priceSourceRows or {}) do
+        local name = order[index]
+        if name then
+            row.label:SetText(index .. ". " .. name)
+            row.up:SetScript("OnClick", function() movePriceSource(name, -1) end)
+            row.down:SetScript("OnClick", function() movePriceSource(name, 1) end)
+            row.label:Show(); row.up:Show(); row.down:Show()
+        else
+            row.label:Hide(); row.up:Hide(); row.down:Hide()
+        end
+    end
+end
+
 --- Refresh all widget values from settings.
 function Options.Refresh()
     if not Options.frame then return end
@@ -517,6 +568,8 @@ function Options.Refresh()
     if w.budgetBox then w.budgetBox:SetText(tostring((GF.Settings.Get("sessionBudget") or 0) / 10000)) end
     if w.maxBuyoutBox then w.maxBuyoutBox:SetText(tostring((GF.Settings.Get("maxBuyout") or 0) / 10000)) end
     if w.quoteFreshnessBox then w.quoteFreshnessBox:SetText(tostring(GF.Settings.Get("quoteFreshness") or 10)) end
+    if w.ahCutBox then w.ahCutBox:SetText(tostring(GF.Settings.Get("ahCutPercent") or 5)) end
+    Options.RefreshPriceSources()
     if w.commodityCheck then w.commodityCheck:SetChecked(GF.Settings.Get("allowCommodityPurchase") == true) end
     if w.standaloneCheck then w.standaloneCheck:SetChecked(GF.Settings.Get("standaloneMode") == true) end
     if w.tooltipCheck then w.tooltipCheck:SetChecked(GF.Settings.Get("showFlipTooltip") == true) end

@@ -569,6 +569,8 @@ function App:FinishNormalize(batch)
         self:CompleteScan(batch:GetResult(), {}, {})
         return
     end
+    local snapshot = GF.Domain.PriceSource.BuildSnapshot(listings, batch.context.marketKey, batch.context.observedAt)
+    if snapshot then GF.Settings.db.priceSnapshot = snapshot end
     self:SetScanState(STATE.RESOLVING_ITEMS, 1, nil)
     local generation = self.scanGeneration
     GF.ItemInfo:ResolveScan(listings, function()
@@ -896,6 +898,80 @@ function App:SetSetting(key, value)
     notify("settings", key)
     self:Save()
     return true
+end
+
+function App:GetItemPrice(itemId)
+    local order = GF.Domain.PriceSource.NormalizeOrder(settingValue("priceSources", {"scan"}))
+    local providers = {
+        scan = function(id, now)
+            local snap = GF.Settings.db and GF.Settings.db.priceSnapshot
+            return GF.Domain.PriceSource.GetScanPrice(snap, self.identity and self.identity.key, id, now)
+        end,
+    }
+    return GF.Domain.PriceSource.GetPrice(itemId, order, providers, nowOf())
+end
+
+--- Vendor sell price from the client, or nil. A zero or missing price is never returned.
+function App:GetVendorSell(itemId)
+    local api = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
+    if type(api) ~= "function" then return nil end
+    local ok, sell = pcall(function() return select(11, api(itemId)) end)
+    if ok and type(sell) == "number" and sell > 0 then return sell end
+    return nil
+end
+
+function App:GetOwnedCount(itemId)
+    if type(_G.GetItemCount) ~= "function" then return 0 end
+    local ok, count = pcall(_G.GetItemCount, itemId, true)
+    return (ok and type(count) == "number") and count or 0
+end
+
+function App:GetCraftContext()
+    local recipes = GF.Domain.RecipeStore.Recipes(GF.CharDB, GF.Settings.GetCharacterKey())
+    local merchant = (GF.Settings.db and GF.Settings.db.merchantPrices) or {}
+    local PS = GF.Domain.PriceSource
+    return {
+        recipes = recipes,
+        index = GF.Domain.CraftEngine.BuildIndex(recipes),
+        ahUnit = function(itemId) return (self:GetItemPrice(itemId)) end,
+        npcBuy = function(itemId) return (PS.MerchantPrice(merchant, itemId)) end,
+        npcSell = function(itemId) return self:GetVendorSell(itemId) end,
+        owned = function(itemId) return self:GetOwnedCount(itemId) end,
+        ahCutPercent = settingValue("ahCutPercent", 5),
+    }
+end
+
+--- Crafting rows, most profitable first. Incomplete rows come last.
+function App:GetCraftRows()
+    local ctx = self:GetCraftContext()
+    local rows = {}
+    for recipeId, recipe in pairs(ctx.recipes) do
+        local row = GF.Domain.CraftEngine.EvaluateRecipe(recipeId, ctx)
+        row.name = recipe.name or ("#" .. tostring(recipeId))
+        rows[#rows + 1] = row
+    end
+    table.sort(rows, function(a, b)
+        if (a.profit ~= nil) ~= (b.profit ~= nil) then return a.profit ~= nil end
+        if a.profit ~= b.profit then return a.profit > b.profit end
+        return a.name < b.name
+    end)
+    return rows
+end
+
+--- Items to buy for one recipe, most expensive first. unit is the cheapest known price.
+function App:GetCraftShopping(recipeId)
+    local ctx = self:GetCraftContext()
+    local row = GF.Domain.CraftEngine.EvaluateRecipe(recipeId, ctx)
+    local merchant = (GF.Settings.db and GF.Settings.db.merchantPrices) or {}
+    local list = {}
+    for itemId, qty in pairs(row.buys or {}) do
+        local ah = self:GetItemPrice(itemId)
+        local npc = GF.Domain.PriceSource.MerchantPrice(merchant, itemId)
+        local unit = (ah and npc and math.min(ah, npc)) or ah or npc
+        list[#list + 1] = {itemId = itemId, qty = qty, unit = unit, cost = unit and unit * qty or nil}
+    end
+    table.sort(list, function(a, b) return (a.cost or 0) > (b.cost or 0) end)
+    return list
 end
 
 function App:GetView()

@@ -30,6 +30,8 @@ local COMMANDS = {
             print("  /gf reset       - " .. GF.L["Reset all data (DANGEROUS)"])
             print("  /gf standalone  - " .. GF.L["Toggle standalone window"])
             print("  /gf diagnostics - " .. GF.L["Print diagnostics"])
+            print("  /gf probe [itemId] - " .. GF.L["Probe this client's APIs"])
+            print("  /gf price <itemId> - " .. GF.L["Show the price for an item ID"])
         end,
         help = GF.L["Show help"],
     },
@@ -107,6 +109,30 @@ local COMMANDS = {
             end
         end,
         help = GF.L["Show current market info"],
+    },
+    probe = {
+        func = function(args)
+            if GF.Probe then GF.Probe.Print(GF.Probe.Run(tonumber(args))) end
+        end,
+        help = GF.L["Probe this client's APIs"],
+    },
+    price = {
+        func = function(args)
+            local itemId = tonumber(args)
+            if not itemId then
+                GF.Util.Print("Usage: /gf price <itemId>")
+                return
+            end
+            if not (GF.App and GF.App.GetItemPrice) then return end
+            local copper, age, source = GF.App:GetItemPrice(itemId)
+            if not copper then
+                GF.Util.Print("No price for " .. tostring(itemId))
+                return
+            end
+            GF.Util.Print(string.format("%s: %s from %s, %ds old",
+                tostring(itemId), GF.Util.FormatMoney(copper), tostring(source), math.floor(age or 0)))
+        end,
+        help = GF.L["Show the price for an item ID"],
     },
 }
 

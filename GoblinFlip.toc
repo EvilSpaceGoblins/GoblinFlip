@@ -4,6 +4,7 @@
 ## Version: 0.7.0
 ## Author: GoblinFlip contributors
 ## SavedVariables: GoblinFlipDB
+## SavedVariablesPerCharacter: GoblinFlipCharDB
 ## RequiredDeps: 
 ## OptionalDeps: Auctionator, DisenchantBuddy
 ## X-Category: Auction House
@@ -24,6 +25,9 @@ Compatibility.lua
 Localization.lua
 Localization_deDE.lua
 Domain\Market.lua
+Domain\PriceSource.lua
+Domain\CraftEngine.lua
+Domain\RecipeStore.lua
 Domain\ScanNormalizer.lua
 Domain\ItemCache.lua
 Domain\VendorStrategy.lua
@@ -41,6 +45,8 @@ Adapters\NativeAuctionHouse.lua
 Adapters\DisenchantBuddy.lua
 Adapters\Mailbox.lua
 Adapters\Merchant.lua
+Adapters\Probe.lua
+Adapters\Professions.lua
 Settings.lua
 Events.lua
 SlashCommands.lua
@@ -51,6 +57,7 @@ UI\BuyPane.lua
 UI\Dashboard.lua
 UI\History.lua
 UI\LedgerView.lua
+UI\CraftingView.lua
 UI\Options.lua
 UI\MainTab.lua
 UI\Standalone.lua

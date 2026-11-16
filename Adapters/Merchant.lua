@@ -234,6 +234,25 @@ function GF.Merchant.Clear()
     GF.Merchant.lastFingerprint = nil
 end
 
+--- Records the buy prices of the open merchant's items. Reads only: it never buys or sells.
+function GF.Merchant.RecordPrices(now)
+    local db = GF.Settings.db
+    if not db or GF.Settings.readOnly then return 0 end
+    if type(_G.GetMerchantNumItems) ~= "function" or type(_G.GetMerchantItemInfo) ~= "function" then return 0 end
+    local okCount, count = pcall(_G.GetMerchantNumItems)
+    if not okCount or type(count) ~= "number" then return 0 end
+    db.merchantPrices = db.merchantPrices or {}
+    local recorded = 0
+    for index = 1, count do
+        local okInfo, _, _, price = pcall(_G.GetMerchantItemInfo, index)
+        local okId, itemId = pcall(_G.GetMerchantItemID, index)
+        if okInfo and okId and GF.Domain.PriceSource.RecordMerchant(db.merchantPrices, itemId, price, now) then
+            recorded = recorded + 1
+        end
+    end
+    return recorded
+end
+
 function GF.Merchant.Initialize()
     if GF.Merchant.initialized then
         return
@@ -251,6 +270,7 @@ function GF.Merchant.Initialize()
             GF.Merchant.open = true
             GF.Merchant.moneyBefore = money()
             GF.Merchant.Snapshot("open")
+            GF.Merchant.RecordPrices(_G.time and _G.time() or 0)
         elseif event == "MERCHANT_UPDATE" then
             if GF.Merchant.open then
                 GF.Merchant.Snapshot("update")

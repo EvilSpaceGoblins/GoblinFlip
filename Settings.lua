@@ -36,6 +36,8 @@ local DEFAULTS = {
     showFlipContextMenu = true,
     standaloneMode = false,
     cooldownHint = 900,
+    ahCutPercent = 5,
+    priceSources = {"scan"},
     soundFile = "Sound\\Interface\\AuctionWindowOpen.wav",
     minimapIcon = {
         hide = false,
@@ -108,6 +110,7 @@ local RANGE_KEYS = {
     minQuantity = {min = 0, max = 100000000},
     maxQuantity = {min = 0, max = 100000000},
     cooldownHint = {min = 60, max = 86400},
+    ahCutPercent = {min = 0, max = 100},
 }
 
 local function validateValue(key, value)
@@ -136,6 +139,12 @@ local function validateValue(key, value)
             minimapPos = GF.Util.IsFiniteNumber(value.minimapPos) and value.minimapPos % 360 or 225,
             radius = GF.Util.IsFiniteNumber(value.radius) and GF.Util.Clamp(value.radius, 40, 160) or 80,
         }
+    end
+    if key == "priceSources" then
+        if type(value) ~= "table" then
+            return nil, "Expected a list of price sources."
+        end
+        return GF.Domain.PriceSource.NormalizeOrder(value)
     end
     if MONEY_KEYS[key] then
         if not GF.Util.IsCopper(value) then
@@ -265,7 +274,7 @@ function GF.Settings.Initialize(saved)
     applyDefaults(saved)
     saved.minimapIcon = saved.settings.minimapIcon
     saved.onboarding = type(saved.onboarding) == "table" and saved.onboarding or {}
-    saved.onboarding.step = GF.Util.IsInteger(saved.onboarding.step) and GF.Util.Clamp(saved.onboarding.step, 1, 7) or 1
+    saved.onboarding.step = GF.Util.IsInteger(saved.onboarding.step) and GF.Util.Clamp(saved.onboarding.step, 1, 8) or 1
     saved.schemaVersion = GF.Settings.SCHEMA_VERSION
     return saved, not GF.Settings.readOnly
 end

@@ -311,9 +311,218 @@ test("copper allocation stays exact at the integer limit", function()
 end)
 test("all setup pages render and finish without buying", function()
     GF.UI.Onboarding.Show()
-    for i = 1, 7 do GF.UI.Onboarding.SaveStep(i); GF.UI.Onboarding.Render() end
+    for i = 1, 8 do GF.UI.Onboarding.SaveStep(i); GF.UI.Onboarding.Render() end
     GF.UI.Onboarding.next:Click()
     assert(GF.Settings.db.onboarding.completed)
+end)
+test("probe reports APIs and price addons without errors", function()
+    local names = {}
+    for _, entry in ipairs(GF.SlashCommands.ListCommands()) do names[entry.cmd] = true end
+    assert(names.probe, "probe command missing")
+    local report = GF.Probe.Run(2589)
+    assert(type(report.apis) == "table")
+    assert(type(report.priceAddons) == "table")
+end)
+test("price source: own-scan snapshot, age, market, AH cut and fallback", function()
+    local PS = GF.Domain.PriceSource
+    local snap = PS.BuildSnapshot({
+        {itemId = 2589, buyoutUnit = 1000.5},
+        {itemId = 2589, buyoutUnit = 333.33},
+    }, "m", 100)
+    eq(snap.items[2589], 333)
+    eq(PS.BuildSnapshot({}, "m", 100), nil)
+    eq(PS.GetScanPrice(snap, "other", 2589, 160), nil)
+    local price, age = PS.GetScanPrice(snap, "m", 2589, 160)
+    eq(price, 333); eq(age, 60)
+    eq(PS.SellToAH(1000, 5), 950)
+    eq(PS.SellToAH(1000, 0), 1000)
+    eq(PS.SellToAH(1000, 100), 0)
+    eq(PS.NormalizeOrder({"bogus", "scan", "scan"})[1], "scan")
+    eq(#PS.NormalizeOrder({"bogus"}), 1)
+    local p, _, name = PS.GetPrice(2589, {"scan"}, {scan = function() return 333, 60 end}, 0)
+    eq(p, 333); eq(name, "scan")
+    eq(PS.GetPrice(2589, {"scan"}, {}, 0), nil)
+end)
+test("price settings: AH cut is a whole percent, price sources are normalized", function()
+    assert(GF.Settings.Set("ahCutPercent", 5))
+    assert(not GF.Settings.Set("ahCutPercent", 2.5), "fractional percent rejected")
+    assert(not GF.Settings.Set("ahCutPercent", 101), "over 100 rejected")
+    assert(GF.Settings.Set("priceSources", {"bogus"}))
+    eq(GF.Settings.Get("priceSources")[1], "scan")
+end)
+test("scan saves a price snapshot, empty scans keep it, and lookups respect the market", function()
+    local app = GF.App
+    local savedResolve, savedComplete, savedIdentity = GF.ItemInfo.ResolveScan, app.CompleteScan, app.identity
+    GF.ItemInfo.ResolveScan = function() end
+    app.CompleteScan = function() end
+    local ok, err = pcall(function()
+        app.identity = {key = "m"}
+        app:FinishNormalize({context = {marketKey = "m", observedAt = 100},
+            GetListings = function() return {{itemId = 2589, buyoutUnit = 333.33}} end})
+        eq(GF.Settings.db.priceSnapshot.items[2589], 333)
+        app:FinishNormalize({context = {marketKey = "m", observedAt = 200},
+            GetListings = function() return {} end, GetResult = function() return {} end})
+        eq(GF.Settings.db.priceSnapshot.items[2589], 333)
+        eq(app:GetItemPrice(2589), 333)
+        app.identity = {key = "other"}
+        eq(app:GetItemPrice(2589), nil)
+    end)
+    GF.ItemInfo.ResolveScan, app.CompleteScan, app.identity = savedResolve, savedComplete, savedIdentity
+    GF.Settings.db.priceSnapshot = nil
+    assert(ok, err)
+end)
+test("price slash command is registered", function()
+    local hasPrice = {}
+    for _, entry in ipairs(GF.SlashCommands.ListCommands()) do hasPrice[entry.cmd] = true end
+    assert(hasPrice.price, "price command missing")
+end)
+test("options AH cut field saves a valid percent and rejects out of range", function()
+    local box = GF.UI.Options.ahCutBox
+    assert(box, "AH cut field missing")
+    box:SetText("7")
+    box.scripts.OnEnterPressed(box)
+    eq(GF.Settings.Get("ahCutPercent"), 7)
+    box:SetText("200")
+    box.scripts.OnEnterPressed(box)
+    eq(GF.Settings.Get("ahCutPercent"), 7)
+    eq(box:GetText(), "7")
+    GF.Settings.Set("ahCutPercent", 5)
+end)
+test("craft engine: profit, owned, craft-vs-buy, cycle, missing price, NPC route", function()
+    local CE = GF.Domain.CraftEngine
+    local function ctxFor(recipes, prices, opts)
+        opts = opts or {}
+        return {
+            recipes = recipes, index = CE.BuildIndex(recipes),
+            ahUnit = function(id) return prices[id] end,
+            npcBuy = function() return nil end,
+            npcSell = opts.npcSell or function() return nil end,
+            owned = function(id) return (opts.owned or {})[id] or 0 end,
+            ahCutPercent = 5,
+        }
+    end
+    local r1 = {[1] = {outputItemId = 10, outputQty = 2, reagents = {{itemId = 20, count = 3}}}}
+    local row = CE.EvaluateRecipe(1, ctxFor(r1, {[20] = 100, [10] = 1000}))
+    eq(row.cost, 300); eq(row.value, 1900); eq(row.profit, 1600); eq(row.route, "AH")
+    eq(CE.EvaluateRecipe(1, ctxFor(r1, {[20] = 100, [10] = 1000}, {owned = {[20] = 3}})).cost, 0)
+    local r2 = {[1] = {outputItemId = 10, outputQty = 1, reagents = {{itemId = 20, count = 1}}},
+                [2] = {outputItemId = 20, outputQty = 1, reagents = {{itemId = 30, count = 1}}}}
+    eq(CE.Breakdown(20, 1, ctxFor(r2, {[20] = 500, [30] = 100}), {}).cost, 100)
+    local r3 = {[1] = {outputItemId = 40, outputQty = 1, reagents = {{itemId = 41, count = 1}}},
+                [2] = {outputItemId = 41, outputQty = 1, reagents = {{itemId = 40, count = 1}}}}
+    local cyc = CE.EvaluateRecipe(1, ctxFor(r3, {}))
+    eq(cyc.complete, false); eq(cyc.cost, nil)
+    local r4 = {[1] = {outputItemId = 10, outputQty = 1, reagents = {{itemId = 50, count = 1}}}}
+    local miss = CE.EvaluateRecipe(1, ctxFor(r4, {[10] = 1000}))
+    eq(miss.complete, false); eq(miss.cost, nil)
+    local npc = CE.EvaluateRecipe(1, ctxFor(r4, {[50] = 10}, {npcSell = function() return 900 end}))
+    eq(npc.route, "NPC")
+end)
+test("recipe store keeps valid recipes per character and counts skipped ones", function()
+    local RS = GF.Domain.RecipeStore
+    local db = {}
+    local saved, skipped = RS.Save(db, "A-R", {
+        [1] = {outputItemId = 10, outputQty = 2, reagents = {{itemId = 20, count = 3}}},
+        [2] = {outputItemId = nil, outputQty = 1, reagents = {{itemId = 20, count = 1}}},
+    }, 100)
+    eq(saved, 1); eq(skipped, 1)
+    eq(RS.Recipes(db, "A-R")[1].outputQty, 2)
+    eq(RS.Recipes(db, "B-R")[1], nil)
+end)
+test("profession reader reports no_api when the client lacks the recipe API", function()
+    local _, _, status = GF.Professions.Read()
+    eq(status, "no_api")
+end)
+test("merchant prices: zero and fractional copper are rejected, lookups report age", function()
+    local PS = GF.Domain.PriceSource
+    local store = {}
+    eq(PS.RecordMerchant(store, 2589, 0, 100), false)
+    eq(PS.RecordMerchant(store, 2589, 12.5, 100), false)
+    eq(PS.RecordMerchant(store, 2589, 45, 100), true)
+    local price, seenAt = PS.MerchantPrice(store, 2589)
+    eq(price, 45); eq(seenAt, 100)
+    eq(PS.MerchantPrice(store, 999), nil)
+end)
+test("merchant hook records buy prices and skips zero", function()
+    local saved = {GetMerchantNumItems = _G.GetMerchantNumItems, GetMerchantItemInfo = _G.GetMerchantItemInfo, GetMerchantItemID = _G.GetMerchantItemID}
+    _G.GetMerchantNumItems = function() return 2 end
+    _G.GetMerchantItemInfo = function(i) return "x", nil, (i == 1) and 45 or 0 end
+    _G.GetMerchantItemID = function(i) return 100 + i end
+    local ok, recorded = pcall(GF.Merchant.RecordPrices, 100)
+    _G.GetMerchantNumItems, _G.GetMerchantItemInfo, _G.GetMerchantItemID = saved.GetMerchantNumItems, saved.GetMerchantItemInfo, saved.GetMerchantItemID
+    assert(ok, recorded)
+    eq(recorded, 1)
+    eq(GF.Settings.db.merchantPrices[101][1], 45)
+    eq(GF.Settings.db.merchantPrices[102], nil)
+    GF.Settings.db.merchantPrices = nil
+end)
+test("craft rows and shopping list use stored recipes and the price snapshot", function()
+    local app = GF.App
+    local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot
+    local savedItem = _G.C_Item
+    local ok, err = pcall(function()
+        app.identity = {key = "m"}
+        GF.Settings.db.priceSnapshot = {marketKey = "m", observedAt = 100, items = {[20] = 100, [10] = 1000}}
+        GF.CharDB = {characters = {[GF.Settings.GetCharacterKey()] = {recipes = {
+            [1] = {name = "Test", outputItemId = 10, outputQty = 2, reagents = {{itemId = 20, count = 3}}},
+        }}}}
+        _G.C_Item = {GetItemInfo = function() return nil end}
+        local rows = app:GetCraftRows()
+        eq(#rows, 1); eq(rows[1].profit, 1600); eq(rows[1].route, "AH")
+        local shopping = app:GetCraftShopping(1)
+        eq(shopping[1].itemId, 20); eq(shopping[1].qty, 3); eq(shopping[1].cost, 300)
+    end)
+    app.identity, GF.CharDB, GF.Settings.db.priceSnapshot, _G.C_Item = savedIdentity, savedCharDB, savedSnap, savedItem
+    assert(ok, err)
+end)
+test("crafting page lists stored recipes, keeps selection, and shows the shopping list", function()
+    local V = GF.UI.CraftingView
+    assert(V and V.frame, "crafting page missing")
+    local app = GF.App
+    local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot
+    local ok, err = pcall(function()
+        GF.CharDB = {characters = {}}
+        V.Refresh()
+        assert(V.empty:IsShown(), "empty state missing")
+        app.identity = {key = "m"}
+        GF.Settings.db.priceSnapshot = {marketKey = "m", observedAt = 100, items = {[20] = 100, [10] = 1000}}
+        GF.CharDB = {characters = {[GF.Settings.GetCharacterKey()] = {recipes = {
+            [1] = {name = "Test", outputItemId = 10, outputQty = 2, reagents = {{itemId = 20, count = 3}}},
+        }}}}
+        V.Refresh()
+        assert(not V.empty:IsShown())
+        assert(V.rowButtons[1]:IsShown())
+        assert(V.rowButtons[1]:GetText():find("Test", 1, true), "row text missing the recipe name")
+        V.rowButtons[1]:Click()
+        eq(V.selectedRecipeId, 1)
+        assert(V.shoppingButtons[1]:IsShown(), "shopping row missing")
+        V.Refresh()
+        eq(V.selectedRecipeId, 1)
+    end)
+    app.identity, GF.CharDB, GF.Settings.db.priceSnapshot = savedIdentity, savedCharDB, savedSnap
+    assert(ok, err)
+end)
+test("onboarding includes a profession indexing step before the final review", function()
+    local Setup = GF.UI.Onboarding
+    Setup.Show()
+    Setup.SaveStep(7); Setup.Render()
+    assert(Setup.title:GetText():find("(7/8)", 1, true), "profession step missing: " .. Setup.title:GetText())
+end)
+test("price source order moves a source up or down and stays a list", function()
+    local PS = GF.Domain.PriceSource
+    local source = {"a", "b", "c"}
+    local moved = PS.MoveSource(source, "b", -1)
+    eq(moved[1], "b"); eq(moved[2], "a"); eq(moved[3], "c")
+    eq(source[1], "a")
+    eq(PS.MoveSource({"a", "b"}, "a", -1)[1], "a")
+    eq(#PS.MoveSource({"a", "b"}, "b", 1), 2)
+end)
+test("price source rows show the current order", function()
+    local rows = GF.UI.Options.priceSourceRows
+    assert(rows and rows[1], "price source rows missing")
+    assert(rows[1].label:GetText():find("scan", 1, true), "first row should show scan")
+    rows[1].down:Click()
+    eq(GF.Settings.Get("priceSources")[1], "scan")
 end)
 test("no swallowed startup or UI errors", function()
     for _, message in ipairs(mock.messages) do
