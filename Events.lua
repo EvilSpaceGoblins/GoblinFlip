@@ -1325,7 +1325,7 @@ end
 function App:GetFarmHistory()
     local farm = self:FarmDB()
     local recent = {}
-    for i = 1, math.min(8, #farm.sessions) do recent[i] = farm.sessions[i] end
+    for i = 1, math.min(40, #farm.sessions) do recent[i] = farm.sessions[i] end
     return {ranking = GF.Domain.Farm.Rank(farm.sessions), recent = recent}
 end
 

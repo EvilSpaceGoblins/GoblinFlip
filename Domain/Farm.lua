@@ -79,6 +79,12 @@ function Farm.Stop(db, session, valuation, now)
     session.endedAt = now
     session.baseline = nil
     local seconds = Farm.Elapsed(session, now)
+    -- keep the loot lines so a saved session can show what it dropped
+    session.loot = {}
+    for i, r in ipairs(valuation.rows or {}) do
+        if i > 20 then break end
+        session.loot[i] = {itemId = r.itemId, qty = r.qty, use = r.use, recipeName = r.recipeName, bestValue = r.bestValue}
+    end
     session.result = {gold = valuation.gold, bestTotal = valuation.bestTotal, rawTotal = valuation.rawTotal,
         total = valuation.total, seconds = seconds, perHour = Farm.PerHour(valuation.total, seconds)}
     db.sessions = db.sessions or {}

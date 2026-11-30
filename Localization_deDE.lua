@@ -8,6 +8,8 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["running"] = "läuft", ["Sessions"] = "Sitzungen", ["Ranking"] = "Rangliste", ["Best use"] = "Beste Verwendung",
+    ["Per hour"] = "Pro Stunde", ["Duration"] = "Dauer", ["Runs"] = "Läufe", ["Select a session"] = "Sitzung wählen",
     ["This page could not be built."] = "Diese Seite konnte nicht aufgebaut werden.",
     ["%d results"] = "%d Ergebnisse", ["Select an opportunity"] = "Gelegenheit wählen", ["Quantity"] = "Menge",
     ["Proceeds"] = "Erlös", ["Scan data"] = "Scan-Daten", ["live"] = "live", ["from scan"] = "aus dem Scan",
