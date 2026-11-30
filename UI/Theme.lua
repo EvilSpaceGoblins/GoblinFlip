@@ -9,20 +9,22 @@ local Theme = {}
 GF.UI.Theme = Theme
 
 Theme.c = {
-    bg = {0.035, 0.04, 0.055, 0.97},
-    panel = {0.075, 0.08, 0.10, 0.95},
-    border = {0.17, 0.18, 0.22, 1},
-    accent = {0.90, 0.70, 0.31, 1},
-    accentDim = {0.90, 0.70, 0.31, 0.16},
-    hover = {1, 1, 1, 0.06},
-    text = {0.92, 0.93, 0.95},
-    muted = {0.56, 0.58, 0.64},
+    bg = {0.055, 0.040, 0.030, 0.98},
+    panel = {0.095, 0.072, 0.052, 0.95},
+    panelRaised = {0.125, 0.095, 0.066, 0.95},
+    border = {0.42, 0.31, 0.14, 1},
+    borderSoft = {0.24, 0.18, 0.10, 1},
+    accent = {0.96, 0.76, 0.32, 1},
+    accentDim = {0.96, 0.76, 0.32, 0.16},
+    hover = {1, 0.9, 0.7, 0.07},
+    text = {0.93, 0.89, 0.80},
+    muted = {0.62, 0.55, 0.44},
 }
 
 -- Inline colour codes for text.
 Theme.colors = {
-    good = "|cff55ee55", bad = "|cffee5555", warn = "|cffee9944", muted = "|cff8f94a3", accent = "|cffe6b34f",
-    text = "|cffeceff3", reset = "|r",
+    good = "|cff55ee55", bad = "|cffee5555", warn = "|cffee9944", muted = "|cffa08c70", accent = "|cfff5c252",
+    text = "|cffece3cc", reset = "|r",
 }
 Theme.PAD = 10
 
@@ -131,5 +133,59 @@ function Theme.Chip(parent, text, w, h)
     local b = flatButton(parent, text, w, h or 22)
     b.label:SetPoint("CENTER")
     Theme.Border(b)
+    return b
+end
+
+--- Sunset banner built from coloured slices (no art files): dark at the edges, a warm glow
+--- toward the right, brighter at the bottom. Returns the banner frame.
+function Theme.Banner(parent, w, h)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(w, h)
+    local slices = 44
+    local sw = w / slices
+    for i = 1, slices do
+        local x = (i - 0.5) / slices
+        local glow = math.exp(-((x - 0.66) / 0.24) ^ 2)
+        local top = f:CreateTexture(nil, "BACKGROUND")
+        top:SetPoint("TOPLEFT", (i - 1) * sw, 0)
+        top:SetSize(sw + 0.5, h * 0.5)
+        top:SetColorTexture(0.07 + 0.30 * glow, 0.05 + 0.13 * glow, 0.04 + 0.05 * glow, 1)
+        local bottom = f:CreateTexture(nil, "BACKGROUND")
+        bottom:SetPoint("BOTTOMLEFT", (i - 1) * sw, 0)
+        bottom:SetSize(sw + 0.5, h * 0.5)
+        bottom:SetColorTexture(0.09 + 0.62 * glow, 0.06 + 0.30 * glow, 0.04 + 0.10 * glow, 1)
+    end
+    return f
+end
+
+--- A section heading: gold text with a thin line running to the right edge of `width`.
+function Theme.Heading(parent, text, x, y, width)
+    local fs = GF.UI.Widgets.CreateFontString(parent, text, "GameFontNormalLarge")
+    fs:SetPoint("TOPLEFT", x, y)
+    fs:SetTextColor(Theme.c.accent[1], Theme.c.accent[2], Theme.c.accent[3])
+    local line = parent:CreateTexture(nil, "ARTWORK")
+    rgba(line, Theme.c.borderSoft)
+    line:SetHeight(1)
+    line:SetPoint("LEFT", fs, "RIGHT", 10, 0)
+    line:SetPoint("RIGHT", parent, "LEFT", x + width, 0)
+    return fs
+end
+
+--- Top tab: icon, label, gold underline and tint when active.
+function Theme.TabButton(parent, text, icon, w, h)
+    local b = flatButton(parent, text, w, h)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(18, 18)
+    b.icon:SetPoint("LEFT", 12, 0)
+    b.icon:SetTexture(icon)
+    b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    b.label:SetPoint("LEFT", b.icon, "RIGHT", 8, 0)
+    Theme.Border(b, Theme.c.borderSoft)
+    b.accentBar = b:CreateTexture(nil, "OVERLAY")
+    rgba(b.accentBar, Theme.c.accent)
+    b.accentBar:SetHeight(3)
+    b.accentBar:SetPoint("BOTTOMLEFT")
+    b.accentBar:SetPoint("BOTTOMRIGHT")
+    b.accentBar:Hide()
     return b
 end

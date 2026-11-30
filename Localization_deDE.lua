@@ -8,6 +8,8 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Flip. Craft. Farm. Every copper counts."] = "Flippen. Herstellen. Farmen. Jedes Kupfer zählt.",
+    ["Version"] = "Version",
     ["Net income"] = "Nettoeinkommen", ["today"] = "heute", ["Daily net income, 13 weeks"] = "Tägliches Nettoeinkommen, 13 Wochen",
     ["Nothing to sell yet. Open your bank and mailbox once."] = "Noch nichts zu verkaufen. Bank und Briefkasten einmal öffnen.",
     ["Log in on each character once."] = "Einmal mit jedem Charakter einloggen.",

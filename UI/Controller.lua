@@ -43,13 +43,22 @@ function UI.Toggle()
     if UI.Standalone.IsVisible() then UI.Standalone.Hide(); return end
     UI.Open(UI.page)
 end
--- Design size of the whole window. Left navigation and header take 150 px / 64 px; pages get
--- the rest (1060 x ~630). The root is scaled down to fit smaller parents such as the AH tab.
-UI.DESIGN_W, UI.DESIGN_H, UI.NAV_W, UI.HEADER_H = 1210, 720, 150, 64
+-- Design size of the whole window: banner header, a row of tabs, pages 1060 px wide, a footer.
+-- The root is scaled down to fit smaller parents such as the AH tab.
+UI.DESIGN_W, UI.DESIGN_H = 1100, 760
+UI.BANNER_H, UI.TABS_H, UI.FOOTER_H = 84, 36, 24
 
-local NAV = {{"overview", "Overview"}, {"trade", "Opportunities"}, {"crafting", "Crafting"}, {"farm", "Farm"},
-    {"characters", "Characters"}, {"ledger", "Ledger"}, {"history", "History"}, {"options", "Settings"},
-    {"health", "Health / setup"}}
+local TABS = {
+    {"overview", "Overview", "Interface\\Icons\\INV_Misc_Coin_02"},
+    {"trade", "Opportunities", "Interface\\Icons\\INV_Misc_Note_01"},
+    {"crafting", "Crafting", "Interface\\Icons\\INV_Misc_Gear_01"},
+    {"farm", "Farm", "Interface\\Icons\\INV_Pick_02"},
+    {"characters", "Characters", "Interface\\Icons\\INV_Misc_Bag_08"},
+    {"ledger", "Ledger", "Interface\\Icons\\INV_Misc_Book_09"},
+    {"history", "History", "Interface\\Icons\\INV_Scroll_03"},
+    {"options", "Settings", "Interface\\Icons\\INV_Misc_Wrench_01"},
+    {"health", "Health / setup", "Interface\\Icons\\INV_Misc_QuestionMark"},
+}
 
 function UI.Build(parent)
     local Theme = UI.Theme
@@ -57,69 +66,68 @@ function UI.Build(parent)
     UI.root, UI.pages, UI.nav = root, {}, {}
     root:SetAllPoints()
 
-    -- header: logo, name, tagline, current gold
-    local header = CreateFrame("Frame", nil, root)
-    header:SetPoint("TOPLEFT")
-    header:SetPoint("TOPRIGHT")
-    header:SetHeight(UI.HEADER_H)
-    Theme.Fill(header, {0.05, 0.055, 0.075, 1})
-    local logo = header:CreateTexture(nil, "ARTWORK")
-    logo:SetSize(40, 40)
-    logo:SetPoint("TOPLEFT", 14, -12)
+    -- banner: sunset, logo, name, tagline, scan controls, current gold
+    local banner = Theme.Banner(root, UI.DESIGN_W, UI.BANNER_H)
+    banner:SetPoint("TOPLEFT")
+    local logo = banner:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(52, 52)
+    logo:SetPoint("TOPLEFT", 20, -16)
     logo:SetTexture("Interface\\Icons\\INV_Misc_Coin_02")
     logo:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    local title = W.CreateFontString(header, "GoblinFlip", "GameFontNormalHuge")
-    title:SetPoint("TOPLEFT", 64, -10)
-    title:SetTextColor(Theme.c.accent[1], Theme.c.accent[2], Theme.c.accent[3])
-    local tagline = W.CreateFontString(header, GF.L["Every copper counts."], "GameFontHighlightSmall")
-    tagline:SetPoint("TOPLEFT", 64, -38)
-    tagline:SetTextColor(Theme.c.muted[1], Theme.c.muted[2], Theme.c.muted[3])
-    UI.headerMoney = W.CreateFontString(header, "", "GameFontNormalLarge")
-    UI.headerMoney:SetPoint("TOPRIGHT", -52, -22)
-    local rule = header:CreateTexture(nil, "BORDER")
-    rule:SetColorTexture(Theme.c.border[1], Theme.c.border[2], Theme.c.border[3], 1)
-    rule:SetHeight(1)
-    rule:SetPoint("BOTTOMLEFT")
-    rule:SetPoint("BOTTOMRIGHT")
+    local ring = CreateFrame("Frame", nil, banner)
+    ring:SetPoint("TOPLEFT", logo, "TOPLEFT", -2, 2)
+    ring:SetPoint("BOTTOMRIGHT", logo, "BOTTOMRIGHT", 2, -2)
+    Theme.Border(ring, Theme.c.accent)
+    local title = W.CreateFontString(banner, "GoblinFlip", "GameFontNormalHuge")
+    title:SetPoint("TOPLEFT", 86, -16)
+    title:SetTextColor(Theme.c.text[1], Theme.c.text[2], Theme.c.text[3])
+    local tagline = W.CreateFontString(banner, GF.L["Flip. Craft. Farm. Every copper counts."], "GameFontNormalSmall")
+    tagline:SetPoint("TOPLEFT", 86, -46)
+    tagline:SetTextColor(Theme.c.accent[1], Theme.c.accent[2], Theme.c.accent[3])
+    UI.headerMoney = W.CreateFontString(banner, "", "GameFontNormalLarge")
+    UI.headerMoney:SetPoint("TOPRIGHT", -52, -50)
+    UI.scanButton = W.CreateButton(banner, GF.L["Scan"], 90, 26)
+    UI.scanButton:SetPoint("TOPRIGHT", -330, -14)
+    UI.scanButton:SetScript("OnClick", function() UI.Action(GF.App.RequestScan, GF.App) end)
+    UI.latestData = W.CreateButton(banner, GF.L["Latest data"], 110, 26)
+    UI.latestData:SetPoint("LEFT", UI.scanButton, "RIGHT", 6, 0)
+    UI.latestData:SetScript("OnClick", function() GF.App:ClearSnapshotView(); UI.SelectPage("trade") end)
+    UI.cancelScan = W.CreateButton(banner, GF.L["Cancel scan"], 100, 26)
+    UI.cancelScan:SetPoint("LEFT", UI.latestData, "RIGHT", 6, 0)
+    UI.cancelScan:SetScript("OnClick", function() GF.App:CancelScan() end)
 
-    -- left navigation
-    local nav = CreateFrame("Frame", nil, root)
-    nav:SetPoint("TOPLEFT", 0, -UI.HEADER_H)
-    nav:SetPoint("BOTTOMLEFT")
-    nav:SetWidth(UI.NAV_W)
-    Theme.Fill(nav, Theme.c.panel)
-    for i, entry in ipairs(NAV) do
+    -- tab row with a rule underneath
+    local tabsTop = UI.BANNER_H + 6
+    local tabW = math.floor((UI.DESIGN_W - 40) / #TABS)
+    for i, entry in ipairs(TABS) do
         local id = entry[1]
-        local b = Theme.NavButton(nav, GF.L[entry[2]], UI.NAV_W, 32)
-        b:SetPoint("TOPLEFT", 0, -8 - (i - 1) * 34)
+        local b = Theme.TabButton(root, GF.L[entry[2]], entry[3], tabW - 4, UI.TABS_H)
+        b:SetPoint("TOPLEFT", 20 + (i - 1) * tabW, -tabsTop)
         b:SetScript("OnClick", function() UI.SelectPage(id) end)
         UI.nav[id] = b
         local page = CreateFrame("Frame", nil, root)
-        page:SetPoint("TOPLEFT", UI.NAV_W, -(UI.HEADER_H + 26))
-        page:SetPoint("BOTTOMRIGHT")
+        page:SetPoint("TOPLEFT", 20, -(tabsTop + UI.TABS_H + 10))
+        page:SetPoint("BOTTOMRIGHT", -20, UI.FOOTER_H + 4)
         page:Hide()
         UI.pages[id] = page
     end
+    local rule = root:CreateTexture(nil, "BORDER")
+    rule:SetColorTexture(Theme.c.border[1], Theme.c.border[2], Theme.c.border[3], 1)
+    rule:SetHeight(1)
+    rule:SetPoint("TOPLEFT", 20, -(tabsTop + UI.TABS_H + 4))
+    rule:SetPoint("TOPRIGHT", -20, -(tabsTop + UI.TABS_H + 4))
 
-    -- scan controls at the bottom of the navigation; they stay inside the window at any size
-    UI.ahState = W.CreateFontString(nav, "", "GameFontHighlightSmall")
-    UI.ahState:SetPoint("BOTTOMLEFT", 12, 108)
-    UI.cancelScan = W.CreateButton(nav, GF.L["Cancel scan"], UI.NAV_W - 20, 24)
-    UI.cancelScan:SetPoint("BOTTOMLEFT", 10, 10)
-    UI.cancelScan:SetScript("OnClick", function() GF.App:CancelScan() end)
-    UI.latestData = W.CreateButton(nav, GF.L["Latest data"], UI.NAV_W - 20, 24)
-    UI.latestData:SetPoint("BOTTOMLEFT", 10, 38)
-    UI.latestData:SetScript("OnClick", function() GF.App:ClearSnapshotView(); UI.SelectPage("trade") end)
-    UI.scanButton = W.CreateButton(nav, GF.L["Scan"], UI.NAV_W - 20, 28)
-    UI.scanButton:SetPoint("BOTTOMLEFT", 10, 66)
-    UI.scanButton:SetScript("OnClick", function() UI.Action(GF.App.RequestScan, GF.App) end)
-
-    -- one status line above the pages
+    -- footer: auction house state, scan status, version
+    UI.ahState = W.CreateFontString(root, "", "GameFontHighlightSmall")
+    UI.ahState:SetPoint("BOTTOMLEFT", 22, 8)
     UI.status = W.CreateFontString(root, "", "GameFontHighlightSmall")
-    UI.status:SetPoint("TOPLEFT", UI.NAV_W + 12, -(UI.HEADER_H + 7))
-    UI.status:SetPoint("TOPRIGHT", -12, -(UI.HEADER_H + 7))
+    UI.status:SetPoint("BOTTOMLEFT", 200, 8)
+    UI.status:SetPoint("BOTTOMRIGHT", -150, 8)
     UI.status:SetJustifyH("LEFT")
     UI.status:SetTextColor(Theme.c.muted[1], Theme.c.muted[2], Theme.c.muted[3])
+    local version = W.CreateFontString(root, GF.L["Version"] .. " " .. tostring(GF.version), "GameFontHighlightSmall")
+    version:SetPoint("BOTTOMRIGHT", -22, 8)
+    version:SetTextColor(Theme.c.muted[1], Theme.c.muted[2], Theme.c.muted[3])
     local trade = UI.pages.trade
     local scroll, filters = W.CreateScrollFrame(trade, 300)
     scroll:SetPoint("TOPLEFT")
