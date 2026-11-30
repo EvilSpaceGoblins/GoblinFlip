@@ -38,7 +38,7 @@ function Pane.Refresh()
     if state == "UNKNOWN" then lines[#lines + 1] = "Outcome uncertain. Verify in-game, then resolve this transaction in Ledger." end
     Pane.text:SetText(table.concat(lines, "\n"))
     local valid = p:ValidateQuote()
-    Pane.refresh:SetEnabled(row ~= nil and not p:IsBusy() and GF.App.ahOpen == true and not GF.App.viewSnapshot)
+    Pane.refresh:SetEnabled(row ~= nil and not p:IsBusy() and GF.App:IsAuctionHouseOpen() and not GF.App.viewSnapshot)
     Pane.review:SetEnabled(state == "QUOTED" and valid == true)
     Pane.buy:SetEnabled(state == "CONFIRM_REQUIRED" and valid == true)
     Pane.cancel:SetEnabled(state ~= "SUBMITTED" and state ~= "UNKNOWN")

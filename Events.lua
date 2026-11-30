@@ -154,7 +154,7 @@ function App:BuildPurchaseManager()
             return App:GetMarketKey()
         end,
         validateQuote = function(quote)
-            if not App.ahOpen or GF.Settings.readOnly or App.recoveryBlocked then return false, "trading_unavailable" end
+            if not App:IsAuctionHouseOpen() or GF.Settings.readOnly or App.recoveryBlocked then return false, "trading_unavailable" end
             local filters = GF.Settings.GetFilters()
             if quote.profit < filters.minProfit or quote.roi < filters.minRoi then return false, "profit_filters" end
             if quote.strategy == GF.STRATEGY_DISENCHANT and not settingValue("disenchantEnabled", true) then return false, "disenchant_disabled" end
@@ -356,6 +356,7 @@ function App:HandleEvent(event, ...)
         self:Save()
     elseif event == "AUCTION_HOUSE_SHOW" then
         self.ahOpen = true
+        notify("ah_state")
         self:CheckDependencies()
         self:DetectMarket(true)
         -- Legacy event fallback
@@ -369,6 +370,7 @@ function App:HandleEvent(event, ...)
         local interactionType = ...
         if Enum and Enum.PlayerInteractionType and interactionType == Enum.PlayerInteractionType.Auctioneer then
             self.ahOpen = true
+            notify("ah_state")
             self:CheckDependencies()
             self:DetectMarket(true)
             if GF.UI and GF.UI.AttachToAuctionHouse then
@@ -382,6 +384,7 @@ function App:HandleEvent(event, ...)
         if self.purchase then
             self.purchase:OnAhClosed()
         end
+        notify("ah_state")
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
         local interactionType = ...
         if Enum and Enum.PlayerInteractionType and interactionType == Enum.PlayerInteractionType.Auctioneer then
@@ -398,6 +401,22 @@ function App:HandleEvent(event, ...)
     else
         self:DetectMarket()
     end
+end
+
+--- True while the auction house is open. The frame itself is the truth when it exists, so a
+--- missed open or close event cannot leave the addon stuck on "open the auction house".
+function App:Now() return nowOf() end
+
+function App:IsAuctionHouseOpen()
+    local frame = _G.AuctionHouseFrame or _G.AuctionFrame
+    if frame and frame.IsShown then
+        local ok, shown = pcall(frame.IsShown, frame)
+        if ok then
+            self.ahOpen = shown == true
+            return self.ahOpen
+        end
+    end
+    return self.ahOpen == true
 end
 
 function App:ReportReadiness()
@@ -425,7 +444,7 @@ end
 function App:RequestScan()
     self:Initialize()
     if GF.Settings.readOnly then return false, "read_only" end
-    if not self.ahOpen then return false, "ah_closed" end
+    if not self:IsAuctionHouseOpen() then return false, "ah_closed" end
     if self.scanning or self.scanState == STATE.REQUESTED then return false, "scan_pending" end
     self:CheckDependencies()
     self:DetectMarket()
@@ -1345,7 +1364,7 @@ end
 function App:RequestPurchase(row)
     self:Initialize()
     if GF.Settings.readOnly then return false, "read_only" end
-    if not self.ahOpen then return false, "ah_closed" end
+    if not self:IsAuctionHouseOpen() then return false, "ah_closed" end
     if self.recoveryBlocked then return false, "Resolve pending transactions in Ledger first." end
     GF.Compat.Probe()
     row = row or self.selected
@@ -1412,7 +1431,7 @@ function App:SubmitPurchase()
     if not self.purchase then
         return false, "not_ready"
     end
-    if not self.ahOpen or GF.Settings.readOnly or self.recoveryBlocked then return false, "trading_unavailable" end
+    if not self:IsAuctionHouseOpen() or GF.Settings.readOnly or self.recoveryBlocked then return false, "trading_unavailable" end
     self.purchase.options.maxPerPurchase = settingValue("maxBuyout", 0)
     local ok, reason = self.purchase:Submit()
     notify("purchase", self.purchase:GetState(), self.purchase:GetQuote())

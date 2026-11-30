@@ -8,7 +8,12 @@ if type(GF) ~= "table" then
 end
 
 GF.name = ADDON or "GoblinFlip"
-GF.version = "0.7.0"
+-- The TOC is the single source of the version; the fallback only covers a missing client API.
+do
+    local get = (_G.C_AddOns and _G.C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
+    local ok, value = pcall(function() return get and get(GF.name, "Version") end)
+    GF.version = (ok and type(value) == "string" and value ~= "") and value or "0.8.0"
+end
 
 GF.COPPER_PER_SILVER = 100
 GF.COPPER_PER_GOLD = 10000

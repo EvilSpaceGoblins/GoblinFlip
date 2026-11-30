@@ -311,7 +311,7 @@ test("copper allocation stays exact at the integer limit", function()
 end)
 test("all setup pages render and finish without buying", function()
     GF.UI.Onboarding.Show()
-    for i = 1, 8 do GF.UI.Onboarding.SaveStep(i); GF.UI.Onboarding.Render() end
+    for i = 1, 7 do GF.UI.Onboarding.SaveStep(i); GF.UI.Onboarding.Render() end
     GF.UI.Onboarding.next:Click()
     assert(GF.Settings.db.onboarding.completed)
 end)
@@ -706,6 +706,37 @@ test("optional price addons are used only when installed and never required", fu
     SlashCmdList.GOBLINFLIP("pricecheck 7")
     SlashCmdList.GOBLINFLIP("pricecheck")
 end)
+test("auction house state follows the frame, and the TOC supplies the version", function()
+    local app = GF.App
+    local saved = {_G.AuctionHouseFrame, app.ahOpen}
+    app.ahOpen = false
+    _G.AuctionHouseFrame = {IsShown = function() return true end}
+    assert(app:IsAuctionHouseOpen(), "a shown AH frame must count as open even without events")
+    _G.AuctionHouseFrame = {IsShown = function() return false end}
+    app.ahOpen = true
+    assert(not app:IsAuctionHouseOpen(), "a hidden AH frame must count as closed")
+    _G.AuctionHouseFrame, app.ahOpen = saved[1], saved[2]
+    assert(GF.version:match("^%d+%.%d+%.%d+"), "version: " .. tostring(GF.version))
+end)
+test("enchanting is detected from the profession list or the Disenchant spell", function()
+    local DB = GF.DisenchantBuddy
+    local saved = {_G.GetProfessions, _G.GetProfessionInfo, _G.IsPlayerSpell, _G.C_TradeSkillUI, _G.GetNumSkillLines}
+    _G.C_TradeSkillUI, _G.GetNumSkillLines = nil, nil
+    _G.GetProfessions = function() return 1, 2 end
+    _G.GetProfessionInfo = function(i)
+        if i == 1 then return "Mining", 0, 100, 300, 0, 0, 186 end
+        return "Enchanting", 0, 75, 300, 0, 0, 333
+    end
+    _G.IsPlayerSpell = nil
+    local ok = DB.DetectSkill(true); assert(ok, "profession list should verify Enchanting")
+    eq(DB.GetSkillStatus().evidence, "GetProfessionInfo")
+    _G.GetProfessions = function() return 1 end
+    assert(not DB.DetectSkill(true), "no Enchanting and no spell must stay unverified")
+    _G.IsPlayerSpell = function(id) return id == 13262 end
+    assert(DB.DetectSkill(true)); eq(DB.GetSkillStatus().evidence, "Disenchant spell known")
+    _G.GetProfessions, _G.GetProfessionInfo, _G.IsPlayerSpell, _G.C_TradeSkillUI, _G.GetNumSkillLines = (table.unpack or unpack)(saved, 1, 5)
+    DB.DetectSkill(true)
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot
@@ -755,8 +786,14 @@ end)
 test("onboarding includes a profession indexing step before the final review", function()
     local Setup = GF.UI.Onboarding
     Setup.Show()
-    Setup.SaveStep(7); Setup.Render()
-    assert(Setup.title:GetText():find("(7/8)", 1, true), "profession step missing: " .. Setup.title:GetText())
+    Setup.SaveStep(6); Setup.Render()
+    assert(Setup.title:GetText():find(GF.L["Your professions"], 1, true), "profession step missing: " .. Setup.title:GetText())
+    assert(Setup.counter:GetText():find("6", 1, true) and Setup.counter:GetText():find("7", 1, true))
+    assert(Setup.info:GetText():find("recipes", 1, true))
+    Setup.SaveStep(4); Setup.Render()
+    assert(Setup.info:GetText() ~= "", "disenchant page should report the skill state")
+    Setup.SaveStep(5); Setup.Render()
+    assert(Setup.scanNow, "scan button missing on the scan page")
 end)
 test("price source order moves a source up or down and stays a list", function()
     local PS = GF.Domain.PriceSource

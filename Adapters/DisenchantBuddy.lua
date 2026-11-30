@@ -66,6 +66,38 @@ local function looksLikeEnchanting(name)
         or lower:find("verzauber", 1, true) ~= nil
 end
 
+-- Disenchant is learned together with Enchanting (spell id 13262 in Classic).
+local DISENCHANT_SPELL_ID = 13262
+
+--- Reads the character's profession list: GetProfessions() gives indices that
+--- GetProfessionInfo() turns into name, icon, skillLevel, maxSkillLevel, ... skillLine.
+local function readProfessionList()
+    if type(_G.GetProfessions) ~= "function" or type(_G.GetProfessionInfo) ~= "function" then
+        return nil
+    end
+    local ok, a, b, c, d, e, f = safeCall(_G.GetProfessions)
+    if not ok then return nil end
+    for _, index in ipairs({a, b, c, d, e, f}) do
+        local infoOk, name, _, level, _, _, _, skillLine = safeCall(_G.GetProfessionInfo, index)
+        if infoOk and (skillLine == ENCHANTING_SKILL_LINE_ID or looksLikeEnchanting(name)) then
+            return positiveRank(level) or 1, "GetProfessionInfo"
+        end
+    end
+    return nil
+end
+
+--- True when the player knows the Disenchant spell. The rank is not available this way.
+local function knowsDisenchantSpell()
+    for _, name in ipairs({"IsPlayerSpell", "IsSpellKnown"}) do
+        local fn = _G[name]
+        if type(fn) == "function" then
+            local ok, known = safeCall(fn, DISENCHANT_SPELL_ID)
+            if ok and known == true then return true end
+        end
+    end
+    return false
+end
+
 local function readModernProfession()
     local trade = _G.C_TradeSkillUI
     if type(trade) ~= "table" then
@@ -154,7 +186,10 @@ function GF.DisenchantBuddy.DetectSkill(force)
         return true, nil, skill.rank
     end
 
-    local rank, evidence = readModernProfession()
+    local rank, evidence = readProfessionList()
+    if not rank then
+        rank, evidence = readModernProfession()
+    end
     if not rank then
         rank, evidence = readOpenProfession()
     end
@@ -168,6 +203,14 @@ function GF.DisenchantBuddy.DetectSkill(force)
         skill.reason = nil
         skill.evidence = evidence
         return true, nil, rank
+    end
+
+    if knowsDisenchantSpell() then
+        skill.verified = true
+        skill.rank = 1
+        skill.reason = nil
+        skill.evidence = "Disenchant spell known"
+        return true, nil, 1
     end
 
     skill.verified = false
@@ -275,4 +318,15 @@ function GF.DisenchantBuddy.Initialize()
     end
     GF.DisenchantBuddy.initialized = true
     GF.DisenchantBuddy.DetectSkill(true)
+end
+
+-- Professions and spells are not known yet at ADDON_LOADED, so look again when they change.
+local skillFrame = _G.CreateFrame and _G.CreateFrame("Frame")
+if skillFrame then
+    for _, event in ipairs({"PLAYER_LOGIN", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "TRADE_SKILL_SHOW"}) do
+        pcall(skillFrame.RegisterEvent, skillFrame, event)
+    end
+    skillFrame:SetScript("OnEvent", function()
+        pcall(GF.DisenchantBuddy.DetectSkill, true)
+    end)
 end

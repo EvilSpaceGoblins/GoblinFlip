@@ -14,7 +14,33 @@ function Tab.Create()
     local ok, err = pcall(lib.CreateTab, lib, Tab.tabId, frame, "GoblinFlip", "GoblinFlip")
     if not ok then GF.Util.Print("AH tab: " .. tostring(err)); return end
     Tab.attached = true
+    Tab.CreateButton()
     return frame
+end
+
+--- Scan button on the auction house frame itself, visible on every AH tab. Hover shows how
+--- old the latest data is.
+function Tab.CreateButton()
+    if Tab.button or not AuctionHouseFrame then return end
+    local b = CreateFrame("Button", "GoblinFlipAHScanButton", AuctionHouseFrame, "UIPanelButtonTemplate")
+    b:SetSize(120, 22)
+    b:SetPoint("TOPRIGHT", AuctionHouseFrame, "TOPRIGHT", -30, -3)
+    b:SetText(GF.L["GoblinFlip scan"])
+    b:SetScript("OnClick", function() GF.UI.Action(GF.App.RequestScan, GF.App) end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        local at = GF.App.lastScanAt
+        local age = (at and at > 0) and string.format(GF.L["Latest data: %d min old"], math.floor((GF.App:Now() - at) / 60))
+            or GF.L["No scan yet"]
+        GameTooltip:SetText(age)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    Tab.button = b
+end
+
+function Tab.RefreshButton(open, running)
+    if Tab.button then Tab.button:SetEnabled(open and not running) end
 end
 function Tab.Show()
     if not Tab.Create() then return GF.UI.Standalone.Show() end

@@ -43,17 +43,18 @@ function UI.Build(parent)
     end
     UI.status = W.CreateFontString(root, "", "GameFontHighlightSmall")
     UI.status:SetPoint("TOPLEFT", 5, -30)
-    UI.status:SetPoint("TOPRIGHT", -5, -30)
+    UI.status:SetPoint("TOPRIGHT", -335, -30)
     UI.status:SetJustifyH("LEFT")
-    local scan = W.CreateButton(root, GF.L["Scan"], 110, 24)
-    scan:SetPoint("TOPLEFT", 830, 0)
-    scan:SetScript("OnClick", function() UI.Action(GF.App.RequestScan, GF.App) end)
-    local current = W.CreateButton(root, GF.L["Current scan"], 125, 24)
-    current:SetPoint("TOPLEFT", 945, 0)
-    current:SetScript("OnClick", function() GF.App:ClearSnapshotView(); UI.SelectPage("trade") end)
-    local cancelScan = W.CreateButton(root, GF.L["Cancel scan"], 115, 24)
-    cancelScan:SetPoint("TOPLEFT", 1075, 0)
-    cancelScan:SetScript("OnClick", function() GF.App:CancelScan() end)
+    -- Scan controls live on the status row, right-aligned, so they stay inside the window.
+    UI.cancelScan = W.CreateButton(root, GF.L["Cancel scan"], 95, 24)
+    UI.cancelScan:SetPoint("TOPRIGHT", -5, -26)
+    UI.cancelScan:SetScript("OnClick", function() GF.App:CancelScan() end)
+    UI.latestData = W.CreateButton(root, GF.L["Latest data"], 110, 24)
+    UI.latestData:SetPoint("RIGHT", UI.cancelScan, "LEFT", -5, 0)
+    UI.latestData:SetScript("OnClick", function() GF.App:ClearSnapshotView(); UI.SelectPage("trade") end)
+    UI.scanButton = W.CreateButton(root, GF.L["Scan"], 110, 24)
+    UI.scanButton:SetPoint("RIGHT", UI.latestData, "LEFT", -5, 0)
+    UI.scanButton:SetScript("OnClick", function() UI.Action(GF.App.RequestScan, GF.App) end)
     local trade = UI.pages.trade
     local scroll, filters = W.CreateScrollFrame(trade, 300)
     scroll:SetPoint("TOPLEFT")
@@ -114,11 +115,26 @@ function UI.Mount(parent)
     UI.root:Show()
     UI.Notify("mount")
 end
+--- Scan needs the auction house; cancel needs a running scan. Also updates the button on the
+--- auction house frame itself (see MainTab).
+function UI.RefreshScanControls()
+    local app = GF.App
+    local open = app:IsAuctionHouseOpen()
+    local running = app.scanning or app.scanState == GF.SCAN_STATE.REQUESTED
+    if UI.scanButton then
+        UI.scanButton:SetEnabled(open and not running)
+        UI.cancelScan:SetEnabled(running == true)
+    end
+    if UI.MainTab and UI.MainTab.RefreshButton then UI.MainTab.RefreshButton(open, running) end
+end
 function UI.Notify(event)
+    -- the AH-frame button must follow AH and scan state even while our window is hidden
+    if event == "ah_state" or event == "scan_state" then pcall(UI.RefreshScanControls) end
     if UI.refreshing or not UI.root or not UI.root:IsVisible() then return end
     UI.refreshing = true
     local ok, err = pcall(function()
         local view = GF.App:GetView()
+        UI.RefreshScanControls()
         UI.status:SetText(string.format("%s | %s | %d results | ROI %s | Budget %s / %s",
             view.identity and view.identity.houseLabel or "?", (view.viewSnapshot and "READ-ONLY HISTORY | " or "") .. view.scanState .. (view.scanMessage and (": " .. view.scanMessage) or ""),
             #view.rows, GF.Util.FormatPercent(view.metrics.roi), W.FormatMoney(view.sessionSpent),
