@@ -26,6 +26,7 @@ local COMMANDS = {
             print("  /gf scan        - " .. GF.L["Start a new scan"])
             print("  /gf help        - " .. GF.L["Show this help"])
             print("  /gf settings    - " .. GF.L["Open settings panel"])
+            print("  /gf config      - " .. GF.L["Open the AddOns settings entry"])
             print("  /gf budget      - " .. GF.L["Reset session budget"])
             print("  /gf reset       - " .. GF.L["Reset all data (DANGEROUS)"])
             print("  /gf standalone  - " .. GF.L["Toggle standalone window"])
@@ -45,6 +46,12 @@ local COMMANDS = {
             else GF.UI.Open("options") end
         end,
         help = GF.L["Open settings panel"],
+    },
+    config = {
+        func = function()
+            if not GF.UI.SettingsCategory.Open() then GF.UI.Open("options") end
+        end,
+        help = GF.L["Open the AddOns settings entry"],
     },
     budget = {
         func = function()

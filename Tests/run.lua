@@ -512,6 +512,51 @@ test("inventory adapter reads bags and mail through guarded APIs", function()
     eq(inv.bags.counts[7], 5); eq(inv.mail.counts[9], 3); eq(inv.bank, nil)
     _G.C_Container, _G.GetInboxNumItems, _G.GetInboxItemLink, _G.GetInboxItem, GF.CharDB = (table.unpack or unpack)(saved, 1, 5)
 end)
+test("wealth series carries values forward, ignores transfers and summarises", function()
+    local W = GF.Domain.Wealth
+    local db, D = {}, 86400
+    W.Record(db, "R/A", {gold = 1000}, 10 * D)
+    W.Record(db, "R/A", {gold = 1500, items = 100}, 10 * D + 5)   -- same day replaces
+    W.Record(db, "R/B", {gold = 500}, 11 * D)
+    W.Record(db, "R/A", {gold = 1000, items = 100}, 12 * D)        -- 500 moved to B, not income
+    W.Record(db, "R/B", {gold = 1000}, 12 * D)
+    assert(not W.Record(db, "R/A", {gold = -1}, 12 * D))
+    local series = W.Series(db, 4, 12 * D)
+    eq(#series, 3)                                    -- day 9 has no data yet
+    eq(series[1].total, 1600); eq(series[2].total, 2100); eq(series[3].total, 2100)
+    local s = W.Summary(series)
+    eq(s.days, 2); eq(s.sum, 500); eq(s.best.delta, 500); eq(s.worst.delta, 0); eq(s.streak, 1)
+    eq(W.PerCharacter(db)[1].key, "R/A")
+    local d2 = {}
+    for i = 1, 400 do W.Record(d2, "R/A", {gold = i}, i * D) end
+    eq(#d2.characters["R/A"].wealth, 365)
+end)
+test("chart layout puts bars on the baseline and negatives below zero", function()
+    local C = GF.UI.Charts
+    local r = C.Layout({0, 50, 100}, 30, 100)
+    eq(r[3].h, 100); eq(r[3].y, 0); eq(r[1].h, 1)
+    local n = C.Layout({-50, 50}, 20, 100)
+    eq(n[2].y, 50); eq(n[2].h, 50); eq(n[1].y, 0); eq(n[1].positive, false)
+    eq(#C.Layout({}, 10, 10), 0)
+end)
+test("overview data, text and the AddOns settings entry", function()
+    local app = GF.App
+    local savedDB = GF.CharDB
+    GF.CharDB = {}
+    local ok, err = pcall(function()
+        GF.Domain.Wealth.Record(GF.CharDB, GF.Settings.GetCharacterKey(), {gold = 12345}, app:GetOverview().now)
+        local o = app:GetOverview(7)
+        eq(#o.series, 1)
+        local t = GF.UI.Overview.Format(o)
+        assert(t.wealth:find("1", 1, true))
+        assert(app:RecordWealth())
+        GF.UI.SelectPage("overview")
+        eq(GF.UI.page, "overview")
+    end)
+    GF.CharDB = savedDB
+    assert(ok, err)
+    assert(GF.UI.SettingsCategory.panel, "settings panel missing")
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

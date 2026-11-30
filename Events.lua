@@ -261,6 +261,8 @@ function App:Initialize()
         GF.UI.MinimapIcon.Initialize()
     end
 
+    if GF.UI and GF.UI.SettingsCategory then pcall(GF.UI.SettingsCategory.Register) end
+
     -- Slash commands
     if GF.SlashCommands then
         GF.SlashCommands.Initialize()
@@ -1046,6 +1048,45 @@ end
 function App:GetSellList()
     local ctx = self:GetCraftContext()
     return GF.Domain.Inventory.SellList(ctx.totals, ctx)
+end
+
+--- Records this character's gold and item value for today. Item value is the best sell
+--- route (AH after the cut, or vendor) over everything it holds; unpriced items count 0.
+function App:RecordWealth()
+    if not GF.CharDB then return false end
+    local key, now = GF.Settings.GetCharacterKey(), nowOf()
+    local entry = GF.CharDB.characters and GF.CharDB.characters[key]
+    local cut, PS, items = settingValue("ahCutPercent", 5), GF.Domain.PriceSource, 0
+    for _, snap in pairs(entry and entry.inventory or {}) do
+        for itemId, n in pairs(snap.counts or {}) do
+            local ah = self:GetItemPrice(itemId)
+            if ah then ah = PS.SellToAH(ah, cut) end
+            items = items + n * math.max(ah or 0, self:GetVendorSell(itemId) or 0)
+        end
+    end
+    return GF.Domain.Wealth.Record(GF.CharDB, key, {gold = GF.Compat.GetMoney(), items = items}, now)
+end
+
+--- Plain data for the Overview page.
+function App:GetOverview(days)
+    days = days or 30
+    local db, now = GF.CharDB or {}, nowOf()
+    local series = GF.Domain.Wealth.Series(db, days, now)
+    local totals = GF.Domain.Inventory.Totals(db)
+    local rows = GF.Domain.Inventory.SellList(totals, self:GetCraftContext())
+    local sellValue = 0
+    for _, r in ipairs(rows) do sellValue = sellValue + r.value end
+    local crafts = self:GetCraftRows()
+    return {
+        series = series,
+        summary = GF.Domain.Wealth.Summary(series),
+        characters = GF.Domain.Wealth.PerCharacter(db),
+        topSell = {rows[1], rows[2], rows[3], rows[4], rows[5]},
+        sellValue = sellValue,
+        bestCraft = crafts[1] and crafts[1].profit and crafts[1] or nil,
+        lastScanAt = self.lastScanAt,
+        now = now,
+    }
 end
 
 function App:GetView()
