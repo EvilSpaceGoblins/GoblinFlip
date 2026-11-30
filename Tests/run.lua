@@ -947,6 +947,35 @@ test("data status reports what is missing and what fixes it", function()
     GF.CharDB = saved
     assert(ok, err)
 end)
+test("gold flow is booked to categories and summarised", function()
+    local F = GF.Domain.Flow
+    eq(F.Classify(-50, {repair = true, merchant = true}), "repairs")
+    eq(F.Classify(100, {merchant = true}), "vendor")
+    eq(F.Classify(100, {auction = true}), "auction")
+    eq(F.Classify(100, {mail = true}), "mail")
+    eq(F.Classify(100, {}), "loot"); eq(F.Classify(-100, {}), "other")
+    local db = {}
+    assert(F.Add(db, "R/A", 10, "vendor", 300)); assert(F.Add(db, "R/A", 10, "repairs", -120))
+    assert(F.Add(db, "R/B", 11, "vendor", -80)); assert(F.Add(db, "R/B", 11, "quest", 40))
+    assert(not F.Add(db, "R/B", 11, "quest", 0)); assert(not F.Add(db, "R/B", 11, "quest", 1.5))
+    F.Add(db, "R/C", 10, "loot", 5); F.Add(db, "R/C", 500, "loot", 10)   -- a far later day prunes day 10 of that character
+    local s = F.Summary(db, 10, 11)
+    eq(s.income, 340); eq(s.spend, 200); eq(s.net, 140)   -- R/C day 10 was pruned, so it is not counted
+    eq(s.topSource.category, "vendor"); eq(s.topSource.amount, 300); eq(s.topSpend.category, "repairs")
+    eq(F.Summary(db, 9, 9).income, 0); eq(F.Summary(db, 9, 9).topSource, nil)
+    assert(not db.characters["R/C"].flow[10], "old days are pruned")
+    -- adapter: money change while a merchant is open
+    local T = GF.FlowTracker
+    local saved = {GF.CharDB, T.lastMoney, T.ctx}
+    GF.CharDB = {}
+    T.ctx = {merchant = true}
+    local money = mock.money
+    T.lastMoney = money - 70
+    T.OnMoney()
+    local day = GF.Domain.Wealth.DayOf(time())
+    eq(GF.CharDB.characters[GF.Settings.GetCharacterKey()].flow[day].vendor.income, 70)
+    GF.CharDB, T.lastMoney, T.ctx = saved[1], saved[2], saved[3]
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

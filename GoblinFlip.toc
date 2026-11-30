@@ -33,6 +33,7 @@ Domain\CraftEngine.lua
 Domain\RecipeStore.lua
 Domain\Inventory.lua
 Domain\Wealth.lua
+Domain\Flow.lua
 Domain\Farm.lua
 Domain\Characters.lua
 Domain\ScanNormalizer.lua
@@ -57,6 +58,7 @@ Adapters\Probe.lua
 Adapters\Professions.lua
 Adapters\Inventory.lua
 Adapters\Wealth.lua
+Adapters\Flow.lua
 Adapters\Farm.lua
 Settings.lua
 Events.lua

@@ -1195,6 +1195,7 @@ function App:GetOverview(days)
             return map
         end)(),
         heatEnd = GF.Domain.Wealth.DayOf(now),
+        flow = GF.Domain.Flow.Summary(db, GF.Domain.Wealth.DayOf(now) - days + 1, GF.Domain.Wealth.DayOf(now)),
     }
 end
 

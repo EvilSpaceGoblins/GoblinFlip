@@ -8,6 +8,10 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Vendor"] = "Händler", ["Repairs"] = "Reparaturen", ["Mail"] = "Post", ["Quests"] = "Quests", ["Trading"] = "Handel",
+    ["Loot"] = "Beute", ["Other"] = "Sonstiges", ["Income"] = "Einnahmen", ["Spending"] = "Ausgaben",
+    ["Top source"] = "Größte Quelle", ["Top spending"] = "Größte Ausgabe",
+    ["Gold flow is recorded from now on."] = "Goldfluss wird ab jetzt aufgezeichnet.",
     ["Gold history"] = "Goldverlauf", ["%d days recorded"] = "%d Tage erfasst", ["none yet"] = "noch keine", ["Inventory"] = "Inventar",
     ["not seen"] = "nicht gesehen", ["not scanned"] = "nicht gelesen", ["Recipes"] = "Rezepte",
     ["%d on this character, %d characters"] = "%d auf diesem Charakter, %d Charaktere", ["none saved"] = "keine gespeichert",

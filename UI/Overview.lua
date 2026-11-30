@@ -51,6 +51,15 @@ function Overview.Format(o)
         GF.L["worst day"], money(s.worst.delta), GF.L["streak"], s.streak) or "-"
     t.health = o.lastScanAt and o.lastScanAt > 0 and string.format("%s %d min", GF.L["last scan"], math.floor((o.now - o.lastScanAt) / 60))
         or GF.L["No scan yet. Open the auction house and scan."]
+    local CAT = {auction = GF.L["Auction house"], vendor = GF.L["Vendor"], repairs = GF.L["Repairs"], mail = GF.L["Mail"],
+        quest = GF.L["Quests"], trade = GF.L["Trading"], loot = GF.L["Loot"], other = GF.L["Other"]}
+    local fl = o.flow
+    t.income = fl and fl.income > 0 and string.format("%s %s", GF.L["Income"], Theme.Paint("good", money(fl.income))) or ""
+    t.spend = fl and fl.spend > 0 and string.format("%s %s", GF.L["Spending"], Theme.Paint("bad", money(fl.spend))) or ""
+    t.topSource = fl and fl.topSource and string.format("%s %s  %s", GF.L["Top source"], CAT[fl.topSource.category] or fl.topSource.category,
+        Theme.Paint("good", money(fl.topSource.amount))) or Theme.Paint("muted", GF.L["Gold flow is recorded from now on."])
+    t.topSpend = fl and fl.topSpend and string.format("%s %s  %s", GF.L["Top spending"], CAT[fl.topSpend.category] or fl.topSpend.category,
+        Theme.Paint("bad", money(fl.topSpend.amount))) or ""
     t.legend = last and string.format("%s %s (%d%%)    %s %s (%d%%)", GF.L["Gold"], money(last.gold),
         last.total > 0 and math.floor(last.gold * 100 / last.total) or 0, GF.L["Items"], money(last.items),
         last.total > 0 and math.floor(last.items * 100 / last.total) or 0) or ""
@@ -90,7 +99,9 @@ function Overview.Refresh()
     Charts.Draw(Overview.wealthChart, totals)
     Charts.Draw(Overview.incomeChart, deltas)
     Overview.incomeTile.value:SetText(t.change)
-    Overview.incomeTile.sub:SetText(t.average)
+    Overview.incomeTile.sub:SetText(t.average .. "   " .. t.income .. "   " .. t.spend)
+    Overview.topSource:SetText(t.topSource)
+    Overview.topSpend:SetText(t.topSpend)
 
     -- gold per character: name, proportional bar, amount
     local values = {}
@@ -163,8 +174,12 @@ function Overview.Create(parent)
     Overview.wealthChart:SetSize(620, 136)
     Overview.incomeTile = Theme.Tile(f, 654, -122, 400, 176, GF.L["Net income"])
     Overview.incomeChart = CreateFrame("Frame", nil, Overview.incomeTile)
-    Overview.incomeChart:SetPoint("TOPLEFT", 10, -84)
-    Overview.incomeChart:SetSize(380, 82)
+    Overview.incomeChart:SetPoint("TOPLEFT", 10, -112)
+    Overview.incomeChart:SetSize(380, 56)
+    Overview.topSource = W.CreateFontString(Overview.incomeTile, "", "GameFontHighlightSmall")
+    Overview.topSource:SetPoint("TOPLEFT", 10, -76)
+    Overview.topSpend = W.CreateFontString(Overview.incomeTile, "", "GameFontHighlightSmall")
+    Overview.topSpend:SetPoint("TOPLEFT", 10, -92)
 
     local chars = Theme.Card(f, 6, -306, 340, 190, GF.L["Gold per character"])
     for i = 1, 6 do
