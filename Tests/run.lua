@@ -251,7 +251,7 @@ test("virtualized results show rows after the first viewport", function()
     for i = 1, 100 do GF.App.visible[i] = {itemId = i, itemName = "Row " .. i, quantity = 1, buyoutTotal = 100, profit = i, roi = i} end
     GF.UI.ResultsTable.scrollFrame:SetVerticalScroll(1000)
     GF.UI.ResultsTable.Refresh()
-    eq(GF.UI.ResultsTable.rows[1].dataIndex, 51)
+    eq(GF.UI.ResultsTable.rows[1].dataIndex, math.floor(1000 / GF.UI.ResultsTable.ROW_H) + 1)
     eq(GF.App.visible[1].profit, 1) -- display sorting must not mutate app rows
     GF.App.visible = original
     GF.UI.ResultsTable.scrollFrame:SetVerticalScroll(0)
@@ -1047,6 +1047,27 @@ test("every tab shows its data once there is data (set GF_DUMP=1 to print what e
     end)
     GF.CharDB, app.identity, GF.Settings.db.priceSnapshot, _G.C_Item, app.lastScanAt = saved[1], saved[2], saved[3], saved[4], saved[5]
     assert(ok, err)
+end)
+test("a page that fails to build shows its error and does not take the others down", function()
+    local UI = GF.UI
+    local saved = UI.Overview.Create
+    UI.root:SetParent(nil)
+    local sRoot, sPages, sNav = UI.root, UI.pages, UI.nav
+    UI.root, UI.pages, UI.nav = nil, nil, nil
+    UI.Overview.Create = function() error("boom") end
+    local parent = CreateFrame("Frame", nil, UIParent)
+    local ok, err = pcall(UI.Build, parent)
+    UI.Overview.Create = saved
+    local errors, pages = UI.buildErrors, UI.pages
+    UI.root, UI.pages, UI.nav = sRoot, sPages, sNav
+    assert(ok, err)
+    assert(errors.overview and errors.overview:find("boom", 1, true), "the overview error must be recorded")
+    eq(errors.trade, nil); eq(errors.crafting, nil); eq(errors.farm, nil); eq(errors.characters, nil)
+    assert(pages.crafting and pages.farm and pages.characters)
+    UI.buildErrors = {}
+    for i = #mock.messages, 1, -1 do   -- the failure above is expected; keep it out of the final no-errors check
+        if mock.messages[i]:find("boom", 1, true) then table.remove(mock.messages, i) end
+    end
 end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App

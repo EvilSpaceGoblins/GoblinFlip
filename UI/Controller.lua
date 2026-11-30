@@ -15,10 +15,11 @@ function UI.SelectPage(name)
     UI.page = name
     for id, page in pairs(UI.pages) do page:SetShown(id == name) end
     for id, button in pairs(UI.nav or {}) do UI.Theme.SetActive(button, id == name) end
-    if name == "crafting" and UI.CraftingView then UI.CraftingView.Refresh() end
-    if name == "overview" and UI.Overview then UI.Overview.Refresh() end
-    if name == "farm" and UI.FarmView then UI.FarmView.Refresh() end
-    if name == "characters" and UI.CharactersView then UI.CharactersView.Refresh() end
+    local views = {crafting = UI.CraftingView, overview = UI.Overview, farm = UI.FarmView, characters = UI.CharactersView}
+    if views[name] and UI.pages[name] and not (UI.buildErrors and UI.buildErrors[name]) then
+        local ok, err = pcall(views[name].Refresh)
+        if not ok then GF.Util.Print("UI: " .. name .. " refresh failed: " .. tostring(err)) end
+    end
     UI.Notify("navigation")
 end
 --- GoblinFlip's own window is the app; the auction house tab is only a scan panel (UI/AHPanel).
@@ -117,59 +118,76 @@ function UI.Build(parent)
     local version = W.CreateFontString(root, GF.L["Version"] .. " " .. tostring(GF.version), "GameFontHighlightSmall")
     version:SetPoint("BOTTOMRIGHT", -22, 8)
     version:SetTextColor(Theme.c.muted[1], Theme.c.muted[2], Theme.c.muted[3])
-    local trade = UI.pages.trade
-    local scroll, filters = W.CreateScrollFrame(trade, 300)
-    scroll:SetPoint("TOPLEFT")
-    scroll:SetPoint("BOTTOMLEFT")
-    filters:SetHeight(800)
-    UI.Theme.Panel(scroll)
-    local f = UI.Filters.Create(filters)
-    f:SetPoint("TOPLEFT")
-    f:SetHeight(800)
-    local results = UI.ResultsTable.Create(trade)
-    results:SetPoint("TOPLEFT", 325, 0)
-    results:SetPoint("BOTTOMRIGHT", 0, 170)
-    UI.Theme.Panel(results)
-    local buy = UI.BuyPane.Create(trade)
-    buy:SetPoint("TOPLEFT", results, "BOTTOMLEFT", 0, -5)
-    buy:SetPoint("BOTTOMRIGHT")
-    UI.Theme.Panel(buy)
-    UI.ResultsTable.SetOnSelect(function(row)
-        GF.App:Select(row)
-        UI.Action(GF.App.RequestPurchase, GF.App, row)
-        UI.BuyPane.Refresh()
+    -- Each page is built on its own: if one throws, it shows the error instead of taking every page
+    -- after it down (an error here used to leave the whole window blank).
+    UI.buildErrors = {}
+    local function guard(id, build)
+        local ok, err = pcall(build)
+        if ok then return end
+        UI.buildErrors[id] = tostring(err)
+        GF.Util.Print("UI: page '" .. id .. "' failed to build: " .. tostring(err))
+        local msg = W.CreateFontString(UI.pages[id], Theme.Paint("bad", GF.L["This page could not be built."]) .. "\n" .. tostring(err), "GameFontHighlight")
+        msg:SetPoint("TOPLEFT", 16, -16)
+        msg:SetWidth(900)
+        msg:SetJustifyH("LEFT")
+    end
+
+    guard("trade", function()
+        local trade = UI.pages.trade
+        local scroll, filters = W.CreateScrollFrame(trade, 300)
+        scroll:SetPoint("TOPLEFT")
+        scroll:SetPoint("BOTTOMLEFT")
+        filters:SetHeight(800)
+        Theme.Panel(scroll)
+        local f = UI.Filters.Create(filters)
+        f:SetPoint("TOPLEFT")
+        f:SetHeight(800)
+        local results = UI.ResultsTable.Create(trade)
+        results:ClearAllPoints()
+        results:SetPoint("TOPLEFT", 330, 0)
+        results:SetPoint("BOTTOMLEFT", 330, 0)
+        results:SetWidth(410)
+        Theme.Panel(results)
+        local buy = UI.BuyPane.Create(trade)
+        buy:SetPoint("TOPLEFT", 750, 0)
+        buy:SetPoint("BOTTOMRIGHT")
+        Theme.Panel(buy)
+        UI.ResultsTable.SetOnSelect(function(row)
+            GF.App:Select(row)
+            UI.Action(GF.App.RequestPurchase, GF.App, row)
+            UI.BuyPane.Refresh()
+        end)
     end)
-    for _, pair in ipairs({{"ledger", UI.LedgerView}, {"history", UI.History}}) do
-        local frame = pair[2].Create(UI.pages[pair[1]])
-        frame:SetAllPoints()
-        UI.Theme.Panel(frame)
-    end
     -- Every page content frame needs anchors, or WoW gives it no size and draws nothing.
-    for _, pair in ipairs({{"crafting", UI.CraftingView}, {"overview", UI.Overview}, {"farm", UI.FarmView},
-        {"characters", UI.CharactersView}}) do
-        pair[2].Create(UI.pages[pair[1]]):SetAllPoints()
+    for _, pair in ipairs({{"ledger", UI.LedgerView}, {"history", UI.History}, {"crafting", UI.CraftingView},
+        {"overview", UI.Overview}, {"farm", UI.FarmView}, {"characters", UI.CharactersView}}) do
+        guard(pair[1], function() pair[2].Create(UI.pages[pair[1]]):SetAllPoints() end)
     end
-    local optionsScroll, optionsContent = W.CreateScrollFrame(UI.pages.options)
-    optionsScroll:SetPoint("TOPLEFT")
-    optionsScroll:SetPoint("BOTTOMRIGHT", -25, 0)
-    UI.Theme.Panel(optionsScroll)
-    optionsContent:SetWidth(720)
-    optionsContent:SetHeight(900)
-    UI.Options.Create(optionsContent):SetAllPoints()
-    local healthPanel = CreateFrame("Frame", nil, UI.pages.health)
-    healthPanel:SetAllPoints()
-    UI.Theme.Panel(healthPanel)
-    UI.healthText = W.CreateFontString(healthPanel, "", "GameFontHighlight")
-    UI.healthText:SetPoint("TOPLEFT", 18, -16)
-    UI.healthText:SetPoint("TOPRIGHT", -18, -16)
-    UI.healthText:SetJustifyH("LEFT")
-    UI.healthText:SetJustifyV("TOP")
-    local recheck = W.CreateButton(healthPanel, GF.L["Recheck"], 140, 28)
-    recheck:SetPoint("BOTTOMLEFT", 18, 16)
-    recheck:SetScript("OnClick", function() GF.App:CheckDependencies() end)
-    local setup = W.CreateButton(healthPanel, GF.L["Run setup"], 140, 28)
-    setup:SetPoint("LEFT", recheck, "RIGHT", 12, 0)
-    setup:SetScript("OnClick", function() UI.Onboarding.Show() end)
+    guard("options", function()
+        local optionsScroll, optionsContent = W.CreateScrollFrame(UI.pages.options)
+        optionsScroll:SetPoint("TOPLEFT")
+        optionsScroll:SetPoint("BOTTOMRIGHT", -25, 0)
+        Theme.Panel(optionsScroll)
+        optionsContent:SetWidth(720)
+        optionsContent:SetHeight(900)
+        UI.Options.Create(optionsContent):SetAllPoints()
+    end)
+    guard("health", function()
+        local healthPanel = CreateFrame("Frame", nil, UI.pages.health)
+        healthPanel:SetAllPoints()
+        Theme.Panel(healthPanel)
+        UI.healthText = W.CreateFontString(healthPanel, "", "GameFontHighlight")
+        UI.healthText:SetPoint("TOPLEFT", 18, -16)
+        UI.healthText:SetPoint("TOPRIGHT", -18, -16)
+        UI.healthText:SetJustifyH("LEFT")
+        UI.healthText:SetJustifyV("TOP")
+        local recheck = W.CreateButton(healthPanel, GF.L["Recheck"], 140, 28)
+        recheck:SetPoint("BOTTOMLEFT", 18, 16)
+        recheck:SetScript("OnClick", function() GF.App:CheckDependencies() end)
+        local setup = W.CreateButton(healthPanel, GF.L["Run setup"], 140, 28)
+        setup:SetPoint("LEFT", recheck, "RIGHT", 12, 0)
+        setup:SetScript("OnClick", function() UI.Onboarding.Show() end)
+    end)
     root:SetScript("OnUpdate", function(self, elapsed)
         self.elapsed = (self.elapsed or 0) + elapsed
         if self.elapsed >= 0.25 then self.elapsed = 0; UI.BuyPane.Refresh() end
@@ -240,7 +258,7 @@ function UI.Notify(event)
             end
             lines[#lines + 1] = GF.L["Price data"]
             for _, line in ipairs(GF.App:GetPriceHealthLines()) do lines[#lines + 1] = line end
-            UI.healthText:SetText(table.concat(lines, "\n"))
+            if UI.healthText then UI.healthText:SetText(table.concat(lines, "\n")) end
         end
         if event == "reset" then UI.Filters.Refresh(); UI.Options.Refresh() end
     end)

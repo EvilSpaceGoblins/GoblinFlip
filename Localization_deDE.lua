@@ -8,6 +8,10 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["This page could not be built."] = "Diese Seite konnte nicht aufgebaut werden.",
+    ["%d results"] = "%d Ergebnisse", ["Select an opportunity"] = "Gelegenheit wählen", ["Quantity"] = "Menge",
+    ["Proceeds"] = "Erlös", ["Scan data"] = "Scan-Daten", ["live"] = "live", ["from scan"] = "aus dem Scan",
+    ["Quote expires in"] = "Angebot läuft ab in",
     ["Auction house closed. Open it to scan."] = "Auktionshaus zu. Zum Scannen öffnen.", ["Scanning"] = "Scannt",
     ["Click Get All in Auctionator"] = "In Auctionator Get All klicken", ["Scan failed"] = "Scan fehlgeschlagen",
     ["Scan cooling down"] = "Scan-Abklingzeit", ["Ready to scan"] = "Bereit zum Scannen", ["%d min ago"] = "vor %d Min.",
