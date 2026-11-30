@@ -17,47 +17,54 @@ Options.currentTab = "general"
 ---@return Frame
 function Options.Create(parent)
     if Options.frame then return Options.frame end
+    local Theme = GF.UI.Theme
 
     local frame = CreateFrame("Frame", "GoblinFlipOptions", parent)
-    frame:SetSize(600, 500)
+    frame:SetAllPoints()
     Options.frame = frame
 
-    local y = -10
+    -- left: categories
+    local nav = Theme.Panel(CreateFrame("Frame", nil, frame))
+    nav:SetPoint("TOPLEFT")
+    nav:SetPoint("BOTTOMLEFT")
+    nav:SetWidth(200)
+    Options.title = Widgets.CreateFontString(nav, GF.L["Settings"], "GameFontNormalHuge")
+    Options.title:SetPoint("TOPLEFT", 16, -16)
+    Options.title:SetTextColor(Theme.c.accent[1], Theme.c.accent[2], Theme.c.accent[3])
 
-    -- Title
-    Options.title = Widgets.CreateFontString(frame, GF.L["Settings"], "GameFontNormalLarge")
-    Options.title:SetPoint("TOP", 0, y)
-    y = y - 30
-
-    -- Tab buttons
     Options.tabButtons = {}
     local tabData = {
-        { id = "general", text = GF.L["General"] },
-        { id = "scanning", text = GF.L["Scanning"] },
-        { id = "alerts", text = GF.L["Alerts"] },
-        { id = "advanced", text = GF.L["Advanced"] },
+        { id = "general", text = GF.L["General"], desc = GF.L["Budget, limits and how the window behaves."] },
+        { id = "scanning", text = GF.L["Scanning"], desc = GF.L["Where auction data comes from, prices and the market."] },
+        { id = "alerts", text = GF.L["Alerts"], desc = GF.L["Sounds and thresholds for new opportunities."] },
+        { id = "advanced", text = GF.L["Advanced"], desc = GF.L["Disenchanting, history and developer options."] },
     }
-
-    local x = 10
-    for _, tab in ipairs(tabData) do
-        local btn = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-        btn:SetSize(80, 24)
-        btn:SetPoint("TOPLEFT", x, y)
-        btn:SetText(tab.text)
+    Options.descriptions = {}
+    for i, tab in ipairs(tabData) do
+        local btn = Theme.NavButton(nav, tab.text, 200, 34)
+        btn:SetPoint("TOPLEFT", 0, -56 - (i - 1) * 36)
         btn:SetScript("OnClick", function() Options.SelectTab(tab.id) end)
         Options.tabButtons[tab.id] = btn
-        x = x + 85
+        Options.descriptions[tab.id] = {title = tab.text, desc = tab.desc}
     end
 
-    y = y - 30
+    -- right: heading and the scrolling tab content
+    local content = Theme.Panel(CreateFrame("Frame", nil, frame))
+    content:SetPoint("TOPLEFT", 210, 0)
+    content:SetPoint("BOTTOMRIGHT")
+    Options.heading = Widgets.CreateFontString(content, "", "GameFontNormalLarge")
+    Options.heading:SetPoint("TOPLEFT", 18, -14)
+    Options.heading:SetTextColor(Theme.c.accent[1], Theme.c.accent[2], Theme.c.accent[3])
+    Options.headingDesc = Widgets.CreateFontString(content, "", "GameFontHighlightSmall")
+    Options.headingDesc:SetPoint("TOPLEFT", 18, -38)
+    Options.headingDesc:SetTextColor(Theme.c.muted[1], Theme.c.muted[2], Theme.c.muted[3])
+    local scroll, child = Widgets.CreateScrollFrame(content)
+    scroll:SetPoint("TOPLEFT", 12, -62)
+    scroll:SetPoint("BOTTOMRIGHT", -30, 8)
+    child:SetWidth(790)
+    child:SetHeight(900)
+    Options.contentFrame = child
 
-    -- Tab content container
-    local contentFrame = CreateFrame("Frame", nil, frame)
-    contentFrame:SetPoint("TOPLEFT", 10, y)
-    contentFrame:SetPoint("BOTTOMRIGHT", -10, 10)
-    Options.contentFrame = contentFrame
-
-    -- Create tab contents
     Options.CreateGeneralTab()
     Options.CreateScanningTab()
     Options.CreateAlertsTab()
@@ -159,12 +166,29 @@ function Options.CreateGeneralTab()
     y = y - 30
 
     -- Standalone Mode
-    Options.standaloneCheck = Widgets.CreateCheckButton(frame, GF.L["Open separate window at auction house"], GF.L["Window preference only. Select the scan provider separately."])
+    Options.standaloneCheck = Widgets.CreateCheckButton(frame, GF.L["Open the GoblinFlip window when the auction house opens"], GF.L["Window preference only. Select the scan provider separately."])
     Options.standaloneCheck:SetPoint("TOPLEFT", 0, y)
     Options.standaloneCheck:SetChecked(GF.Settings.Get("standaloneMode") == true)
     Options.standaloneCheck:SetScript("OnClick", function(self)
         GF.UI.SetSetting("standaloneMode", self:GetChecked())
         if GF.App and GF.App.CheckDependencies then GF.App:CheckDependencies() end
+    end)
+    y = y - 30
+
+    Options.autoIndexCheck = Widgets.CreateCheckButton(frame, GF.L["Read professions automatically after login"],
+        GF.L["Opens each profession window briefly to save its recipes. Off: recipes are saved when you open a profession yourself."])
+    Options.autoIndexCheck:SetPoint("TOPLEFT", 0, y)
+    Options.autoIndexCheck:SetChecked(GF.Settings.Get("autoIndexProfessions") ~= false)
+    Options.autoIndexCheck:SetScript("OnClick", function(self) GF.UI.SetSetting("autoIndexProfessions", self:GetChecked() and true or false) end)
+    y = y - 30
+
+    Options.priceAutoCheck = Widgets.CreateCheckButton(frame, GF.L["Prefer installed price addons that return prices"],
+        GF.L["Auctionator or TSM are used first, but only if they return prices for your items. Our own scan is always the fallback. Moving a source below turns this off."])
+    Options.priceAutoCheck:SetPoint("TOPLEFT", 0, y)
+    Options.priceAutoCheck:SetChecked(GF.Settings.Get("priceAuto") ~= false)
+    Options.priceAutoCheck:SetScript("OnClick", function(self)
+        GF.UI.SetSetting("priceAuto", self:GetChecked() and true or false)
+        if GF.App then GF.App.priceProbe = nil end
     end)
     y = y - 30
 
@@ -519,20 +543,14 @@ end
 function Options.SelectTab(tabId)
     if not Options.tabs[tabId] then return end
 
-    for id, btn in pairs(Options.tabButtons) do
-        if id == tabId then
-            btn:LockHighlight()
-        else
-            btn:UnlockHighlight()
-        end
-    end
-
+    for id, btn in pairs(Options.tabButtons) do GF.UI.Theme.SetActive(btn, id == tabId) end
     for id, frame in pairs(Options.tabs) do
-        if id == tabId then
-            frame:Show()
-        else
-            frame:Hide()
-        end
+        if id == tabId then frame:Show() else frame:Hide() end
+    end
+    local info = Options.descriptions and Options.descriptions[tabId]
+    if info then
+        Options.heading:SetText(info.title)
+        Options.headingDesc:SetText(info.desc)
     end
 
     Options.currentTab = tabId
@@ -573,6 +591,8 @@ function Options.Refresh()
     Options.RefreshPriceSources()
     if w.commodityCheck then w.commodityCheck:SetChecked(GF.Settings.Get("allowCommodityPurchase") == true) end
     if w.standaloneCheck then w.standaloneCheck:SetChecked(GF.Settings.Get("standaloneMode") == true) end
+    if w.autoIndexCheck then w.autoIndexCheck:SetChecked(GF.Settings.Get("autoIndexProfessions") ~= false) end
+    if w.priceAutoCheck then w.priceAutoCheck:SetChecked(GF.Settings.Get("priceAuto") ~= false) end
     if w.tooltipCheck then w.tooltipCheck:SetChecked(GF.Settings.Get("showFlipTooltip") == true) end
     if w.contextMenuCheck then w.contextMenuCheck:SetChecked(GF.Settings.Get("showFlipContextMenu") == true) end
     if w.debugCheck then w.debugCheck:SetChecked(GF.Settings.Get("debug") == true) end

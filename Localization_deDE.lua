@@ -8,6 +8,15 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Open the GoblinFlip window when the auction house opens"] = "GoblinFlip-Fenster öffnen, wenn das Auktionshaus aufgeht",
+    ["Read professions automatically after login"] = "Berufe nach dem Login automatisch lesen",
+    ["Opens each profession window briefly to save its recipes. Off: recipes are saved when you open a profession yourself."] = "Öffnet jedes Berufsfenster kurz, um die Rezepte zu speichern. Aus: Rezepte werden beim eigenen Öffnen gespeichert.",
+    ["Prefer installed price addons that return prices"] = "Installierte Preis-Addons bevorzugen, die Preise liefern",
+    ["Auctionator or TSM are used first, but only if they return prices for your items. Our own scan is always the fallback. Moving a source below turns this off."] = "Auctionator oder TSM werden zuerst genutzt, aber nur wenn sie Preise für deine Gegenstände liefern. Unser eigener Scan ist immer der Ersatz. Eine Quelle unten zu verschieben schaltet das aus.",
+    ["Budget, limits and how the window behaves."] = "Budget, Limits und Verhalten des Fensters.",
+    ["Where auction data comes from, prices and the market."] = "Woher die Auktionsdaten kommen, Preise und Markt.",
+    ["Sounds and thresholds for new opportunities."] = "Töne und Schwellen für neue Gelegenheiten.",
+    ["Disenchanting, history and developer options."] = "Entzaubern, Verlauf und Entwickleroptionen.",
     ["No saved scans yet. Every scan is kept here."] = "Noch keine gespeicherten Scans. Jeder Scan wird hier aufbewahrt.",
     ["Best in this scan"] = "Das Beste in diesem Scan", ["Open as read-only"] = "Nur lesend öffnen", ["partial"] = "teilweise",
     ["Select a scan"] = "Scan wählen",

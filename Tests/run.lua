@@ -1080,6 +1080,21 @@ test("a page that fails to build shows its error and does not take the others do
         if mock.messages[i]:find("boom", 1, true) then table.remove(mock.messages, i) end
     end
 end)
+test("settings page: category navigation switches tabs and the new switches write their settings", function()
+    local O = GF.UI.Options
+    O.SelectTab("scanning")
+    eq(O.currentTab, "scanning")
+    assert(O.tabButtons.scanning.active and not O.tabButtons.general.active, "the active category is marked")
+    assert(O.heading:GetText() ~= "", "the category heading is shown")
+    O.SelectTab("general")
+    O.autoIndexCheck:SetChecked(false)
+    O.autoIndexCheck:Click()
+    eq(GF.Settings.Get("autoIndexProfessions"), O.autoIndexCheck:GetChecked() and true or false)
+    O.priceAutoCheck:SetChecked(true)
+    O.priceAutoCheck:Click()
+    eq(GF.Settings.Get("priceAuto"), O.priceAutoCheck:GetChecked() and true or false)
+    GF.Settings.Set("autoIndexProfessions", true); GF.Settings.Set("priceAuto", true)
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot
