@@ -146,4 +146,4 @@ python3 scripts/package.py
 
 The dependency-free mock suite covers TOC loading, setup, workspace construction, scan payloads, purchase review and confirmation, recovery, calculations, ledger behavior, and saved-data protection. CI is configured for Lua 5.1 and 5.4, syntax checks, and packaging.
 
-The package script creates `dist/GoblinFlip-0.7.0.zip`. Before distribution, follow the [implementation notes and in-game checklist](docs/IMPLEMENTATION.md) with and without the intended optional addons.
+The package script creates `dist/GoblinFlip.zip` (folder `GoblinFlip/` inside, no version in the name). Before distribution, follow the [implementation notes and in-game checklist](docs/IMPLEMENTATION.md) with and without the intended optional addons.
