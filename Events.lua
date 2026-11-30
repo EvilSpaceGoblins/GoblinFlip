@@ -194,12 +194,27 @@ function App:BuildPurchaseManager()
     })
 end
 
+--- Character data (recipes, later inventory) is account-wide so every alt is visible.
+--- One-time copy of the old per-character file; existing account entries win.
+function App:MigrateCharacters(saved)
+    GF.CharDB = saved
+    saved.characters = type(saved.characters) == "table" and saved.characters or {}
+    local old = type(_G.GoblinFlipCharDB) == "table" and _G.GoblinFlipCharDB.characters
+    if type(old) == "table" then
+        for key, entry in pairs(old) do
+            if saved.characters[key] == nil then saved.characters[key] = entry end
+        end
+        _G.GoblinFlipCharDB.characters = nil
+    end
+end
+
 function App:Initialize()
     if self.initialized then
         return
     end
     local saved = self:EnsureDatabase()
     saved = GF.Settings.Initialize(saved)
+    self:MigrateCharacters(saved)
     GF.Compat.Probe()
     GF.Debug.enabled = settingValue("debug", false) == true
 

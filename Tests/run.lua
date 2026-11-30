@@ -456,6 +456,18 @@ test("merchant hook records buy prices and skips zero", function()
     eq(GF.Settings.db.merchantPrices[102], nil)
     GF.Settings.db.merchantPrices = nil
 end)
+test("per-character recipe file migrates into the account database once", function()
+    local db = GF.Settings.db
+    local savedOld, savedChars, savedCharDB = _G.GoblinFlipCharDB, db.characters, GF.CharDB
+    _G.GoblinFlipCharDB = {characters = {Old = {recipes = {}}, Kept = {recipes = {x = 1}}}}
+    db.characters = {Kept = {}}
+    GF.App:MigrateCharacters(db)
+    assert(GF.CharDB == db, "CharDB must be the account DB")
+    assert(db.characters.Old, "old character not copied")
+    eq(db.characters.Kept.recipes, nil)
+    eq(_G.GoblinFlipCharDB.characters, nil)
+    db.characters, _G.GoblinFlipCharDB, GF.CharDB = savedChars, savedOld, savedCharDB
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot
