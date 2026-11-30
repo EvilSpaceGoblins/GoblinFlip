@@ -32,14 +32,16 @@ jobs:
         run: python3 scripts/package.py
       - name: Check the zip contents
         run: |
-          zip="dist/GoblinFlip-${{ steps.version.outputs.version }}.zip"
+          zip="dist/GoblinFlip.zip"
+          # every entry must sit inside the single top-level folder GoblinFlip/
+          if unzip -Z1 "$zip" | grep -v '^GoblinFlip/'; then echo "Entries outside GoblinFlip/"; exit 1; fi
           unzip -l "$zip" | grep -q 'GoblinFlip/GoblinFlip.toc'
           unzip -l "$zip" | grep -q 'GoblinFlip/Domain/Inventory.lua'
           unzip -l "$zip" | grep -q 'GoblinFlip/UI/Overview.lua'
       - uses: actions/upload-artifact@v4
         with:
-          name: GoblinFlip-${{ steps.version.outputs.version }}
-          path: dist/GoblinFlip-${{ steps.version.outputs.version }}.zip
+          name: GoblinFlip
+          path: dist/GoblinFlip.zip
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/')
         env:
@@ -47,5 +49,5 @@ jobs:
         run: |
           flags=""
           case "${GITHUB_REF_NAME}" in *-*) flags="--prerelease";; esac
-          gh release create "${GITHUB_REF_NAME}" "dist/GoblinFlip-${{ steps.version.outputs.version }}.zip" \
+          gh release create "${GITHUB_REF_NAME}" dist/GoblinFlip.zip \
             --title "GoblinFlip ${{ steps.version.outputs.version }}" --generate-notes $flags

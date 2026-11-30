@@ -14,7 +14,8 @@ if (root / "LICENSE").exists():
 for path in files:
     if not path.is_file():
         raise SystemExit(f"Missing release file: {path}")
-destination = root / "dist" / f"GoblinFlip-{version}.zip"
+# No version in the file name or the folder: both match the addon folder name in the TOC.
+destination = root / "dist" / "GoblinFlip.zip"
 destination.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
     for path in sorted(set(files)):
