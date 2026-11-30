@@ -8,7 +8,8 @@ GF.Domain = GF.Domain or {}
 local PS = {}
 GF.Domain.PriceSource = PS
 
-PS.KNOWN = {scan = true}
+PS.KNOWN = {scan = true, auctionator = true, tsm = true}
+PS.OPTIONAL = {"auctionator", "tsm"}
 
 --- Keeps known source names in the given order, drops unknown names and
 --- duplicates, and falls back to {"scan"} when nothing usable remains.
@@ -23,6 +24,18 @@ function PS.NormalizeOrder(value)
         end
     end
     if #order == 0 then order[1] = "scan" end
+    return order
+end
+
+--- The saved order plus every installed optional source that is not listed, appended last.
+--- Our own scan stays the base; optional sources only fill gaps unless the user moves them up.
+function PS.EffectiveOrder(saved, installed)
+    local order = PS.NormalizeOrder(saved)
+    local seen = {}
+    for _, name in ipairs(order) do seen[name] = true end
+    for _, name in ipairs(PS.OPTIONAL) do
+        if installed and installed[name] and not seen[name] then order[#order + 1] = name end
+    end
     return order
 end
 

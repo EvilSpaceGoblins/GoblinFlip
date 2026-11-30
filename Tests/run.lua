@@ -456,6 +456,256 @@ test("merchant hook records buy prices and skips zero", function()
     eq(GF.Settings.db.merchantPrices[102], nil)
     GF.Settings.db.merchantPrices = nil
 end)
+test("per-character recipe file migrates into the account database once", function()
+    local db = GF.Settings.db
+    local savedOld, savedChars, savedCharDB = _G.GoblinFlipCharDB, db.characters, GF.CharDB
+    _G.GoblinFlipCharDB = {characters = {Old = {recipes = {}}, Kept = {recipes = {x = 1}}}}
+    db.characters = {Kept = {}}
+    GF.App:MigrateCharacters(db)
+    assert(GF.CharDB == db, "CharDB must be the account DB")
+    assert(db.characters.Old, "old character not copied")
+    eq(db.characters.Kept.recipes, nil)
+    eq(_G.GoblinFlipCharDB.characters, nil)
+    db.characters, _G.GoblinFlipCharDB, GF.CharDB = savedChars, savedOld, savedCharDB
+end)
+test("inventory totals, allocation order and sell list", function()
+    local I = GF.Domain.Inventory
+    local db = {}
+    I.Set(db, "R/A", "bags", {[5] = 3, [6] = 0}, 1)
+    I.Set(db, "R/A", "mail", {[5] = 2}, 1)
+    I.Set(db, "R/B", "bank", {[5] = 4}, 1)
+    local totals = I.Totals(db)
+    eq(totals[5].total, 9); eq(totals[6], nil)
+    local a = I.Allocate(totals, 5, 6, "R/A")
+    eq(#a, 3); eq(a[1].charKey, "R/A"); eq(a[1].source, "bags"); eq(a[2].source, "mail")
+    eq(a[3].charKey, "R/B"); eq(a[3].qty, 1)
+    local rows = I.SellList(totals, {ahUnit = function() return 100 end, npcSell = function() return 90 end, ahCutPercent = 5})
+    eq(rows[1].unit, 95); eq(rows[1].value, 855); eq(rows[1].route, "AH")
+end)
+test("craft engine spends owned stock once across branches and reports opportunity cost", function()
+    local CE = GF.Domain.CraftEngine
+    local ctx = {
+        recipes = {
+            [1] = {outputItemId = 10, outputQty = 1, reagents = {{itemId = 20, count = 2}, {itemId = 21, count = 1}}},
+            [2] = {outputItemId = 21, outputQty = 1, reagents = {{itemId = 20, count = 2}}},
+        },
+        ahUnit = function(id) return ({[10] = 1000, [20] = 100})[id] end,
+        npcBuy = function() return nil end, npcSell = function() return nil end,
+        owned = function(id) return id == 20 and 3 or 0 end, ahCutPercent = 0,
+    }
+    ctx.index = CE.BuildIndex(ctx.recipes)
+    local row = CE.EvaluateRecipe(1, ctx)
+    -- 3 owned of item 20: 2 go to the recipe itself, only 1 is left for the intermediate (needs 2).
+    eq(row.used[20], 3); eq(row.buys[20], 1); eq(row.cost, 100)
+    eq(row.matValue, 300); eq(row.profitAfterMats, 1000 - 100 - 300)
+end)
+test("inventory adapter reads bags and mail through guarded APIs", function()
+    local saved = {_G.C_Container, _G.GetInboxNumItems, _G.GetInboxItemLink, _G.GetInboxItem, GF.CharDB}
+    GF.CharDB = {}
+    _G.C_Container = {GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end,
+        GetContainerItemInfo = function(_, slot) return slot == 1 and {itemID = 7, stackCount = 5} or nil end}
+    _G.GetInboxNumItems = function() return 1 end
+    _G.GetInboxItemLink = function(_, a) return a == 1 and "|Hitem:9:0|h[x]|h" or nil end
+    _G.GetInboxItem = function() return "x", 9, 1, 3 end
+    GF.Inventory.Scan("bags"); GF.Inventory.Scan("mail")
+    local inv = GF.CharDB.characters[GF.Settings.GetCharacterKey()].inventory
+    eq(inv.bags.counts[7], 5); eq(inv.mail.counts[9], 3); eq(inv.bank, nil)
+    _G.C_Container, _G.GetInboxNumItems, _G.GetInboxItemLink, _G.GetInboxItem, GF.CharDB = (table.unpack or unpack)(saved, 1, 5)
+end)
+test("wealth series carries values forward, ignores transfers and summarises", function()
+    local W = GF.Domain.Wealth
+    local db, D = {}, 86400
+    W.Record(db, "R/A", {gold = 1000}, 10 * D)
+    W.Record(db, "R/A", {gold = 1500, items = 100}, 10 * D + 5)   -- same day replaces
+    W.Record(db, "R/B", {gold = 500}, 11 * D)
+    W.Record(db, "R/A", {gold = 1000, items = 100}, 12 * D)        -- 500 moved to B, not income
+    W.Record(db, "R/B", {gold = 1000}, 12 * D)
+    assert(not W.Record(db, "R/A", {gold = -1}, 12 * D))
+    local series = W.Series(db, 4, 12 * D)
+    eq(#series, 3)                                    -- day 9 has no data yet
+    eq(series[1].total, 1600); eq(series[2].total, 2100); eq(series[3].total, 2100)
+    local s = W.Summary(series)
+    eq(s.days, 2); eq(s.sum, 500); eq(s.best.delta, 500); eq(s.worst.delta, 0); eq(s.streak, 1)
+    eq(W.PerCharacter(db)[1].key, "R/A")
+    local d2 = {}
+    for i = 1, 400 do W.Record(d2, "R/A", {gold = i}, i * D) end
+    eq(#d2.characters["R/A"].wealth, 365)
+end)
+test("chart layout puts bars on the baseline and negatives below zero", function()
+    local C = GF.UI.Charts
+    local r = C.Layout({0, 50, 100}, 30, 100)
+    eq(r[3].h, 100); eq(r[3].y, 0); eq(r[1].h, 1)
+    local n = C.Layout({-50, 50}, 20, 100)
+    eq(n[2].y, 50); eq(n[2].h, 50); eq(n[1].y, 0); eq(n[1].positive, false)
+    eq(#C.Layout({}, 10, 10), 0)
+end)
+test("overview data, text and the AddOns settings entry", function()
+    local app = GF.App
+    local savedDB = GF.CharDB
+    GF.CharDB = {}
+    local ok, err = pcall(function()
+        GF.Domain.Wealth.Record(GF.CharDB, GF.Settings.GetCharacterKey(), {gold = 12345}, app:GetOverview().now)
+        local o = app:GetOverview(7)
+        eq(#o.series, 1)
+        local t = GF.UI.Overview.Format(o)
+        assert(t.wealth:find("1", 1, true))
+        assert(app:RecordWealth())
+        GF.UI.SelectPage("overview")
+        eq(GF.UI.page, "overview")
+    end)
+    GF.CharDB = savedDB
+    assert(ok, err)
+    assert(GF.UI.SettingsCategory.panel, "settings panel missing")
+end)
+test("craft rows filter by crafter and completeness and sort with missing values last", function()
+    local CE = GF.Domain.CraftEngine
+    local rows = {
+        {name = "b", profit = 10, complete = true, crafter = "R/A"},
+        {name = "a", profit = 10, complete = true, crafter = "R/B"},
+        {name = "c", profit = 50, complete = true, crafter = "R/A"},
+        {name = "d", complete = false, crafter = "R/A"},
+    }
+    local out = CE.Arrange(rows, {})
+    eq(out[1].name, "c"); eq(out[2].name, "a"); eq(out[4].name, "d")
+    eq(CE.Arrange(rows, {hideIncomplete = true})[4], nil)
+    eq(#CE.Arrange(rows, {crafter = "R/A"}), 3)
+    local asc = CE.Arrange(rows, {desc = false})
+    eq(asc[1].name, "a"); eq(asc[4].name, "d")
+end)
+test("farm session counts only gains, values best use, ranks per hour", function()
+    local F = GF.Domain.Farm
+    local s = F.Start("Mine", 1000, {[1] = 5, [2] = 10}, 500)
+    F.Update(s, {[1] = 8, [2] = 4, [3] = 20}, 800)          -- item 2 spent: not negative loot
+    eq(s.items[1], 3); eq(s.items[2], nil); eq(s.items[3], 20); eq(s.gold, 300)
+    local ctx = {
+        ahUnit = function(id) return id == 1 and 100 or nil end, npcSell = function(id) return id == 3 and 7 or nil end,
+        ahCutPercent = 0,
+        craftUnit = function(id) if id == 1 then return 250, 9, "Bar" end end,
+    }
+    local v = F.Value(s, ctx)
+    eq(v.rows[1].itemId, 1); eq(v.rows[1].use, "craft"); eq(v.rows[1].bestValue, 750); eq(v.rows[1].rawValue, 300)
+    eq(v.rows[2].use, "sell"); eq(v.bestTotal, 750 + 140); eq(v.total, 300 + 890)
+    eq(F.PerHour(v.total, 3600), 1190); eq(F.PerHour(5, 0), 0)
+    local db = {}
+    assert(F.Stop(db, s, v, 1000 + 3600)); assert(not F.Stop(db, s, v, 9999))
+    eq(db.sessions[1].result.perHour, 1190); eq(db.sessions[1].baseline, nil)
+    local s2 = F.Start("Mine", 0, {}, 0); s2.items = {}; s2.gold = 100
+    F.Stop(db, s2, {gold = 100, rawTotal = 0, bestTotal = 0, total = 100}, 3600)
+    local s3 = F.Start("Other", 0, {}, 0); s3.gold = 5000
+    F.Stop(db, s3, {gold = 5000, rawTotal = 0, bestTotal = 0, total = 5000}, 3600)
+    local rank = F.Rank(db.sessions)
+    eq(rank[1].name, "Other"); eq(rank[2].name, "Mine"); eq(rank[2].runs, 2); eq(rank[2].perHour, 645)
+end)
+test("farm start, live status, stop through the app, HUD and page text", function()
+    local app, saved = GF.App, {_G.C_Container, GF.CharDB, GF.Settings.db.farm}
+    GF.CharDB = GF.Settings.db
+    GF.Settings.db.farm = nil
+    local bag = {[1] = {itemID = 7, stackCount = 2}}
+    _G.C_Container = {GetContainerNumSlots = function(b) return b == 0 and 1 or 0 end,
+        GetContainerItemInfo = function(_, slot) return bag[slot] end}
+    local ok, err = pcall(function()
+        assert(app:FarmStart("Test farm"))
+        local again, reason = app:FarmStart("x"); eq(again, false); eq(reason, "farm_running")
+        bag[1] = {itemID = 7, stackCount = 6}
+        app.farmDirty = true
+        local st = app:GetFarmStatus(true)
+        eq(st.session.items[7], 4)
+        local lines = GF.UI.FarmHUD.Format(st)
+        assert(lines[1]:find("Test farm", 1, true), "HUD title")
+        local text = GF.UI.FarmView.Format(st, app:GetFarmHistory())
+        assert(text.summary:find("Test farm", 1, true))
+        GF.UI.SelectPage("farm")
+        local stopped, session = app:FarmStop()
+        assert(stopped); eq(session.name, "Test farm")
+        eq(app:GetFarmStatus(), nil)
+        local stopAgain, why = app:FarmStop(); eq(stopAgain, false); eq(why, "farm_not_running")
+        eq(app:GetFarmHistory().ranking[1] ~= nil or session.result.seconds == 0, true)
+        SlashCmdList.GOBLINFLIP("farm start Slash")
+        assert(app:FarmDB().current)
+        SlashCmdList.GOBLINFLIP("farm stop")
+        eq(app:FarmDB().current, nil)
+    end)
+    _G.C_Container, GF.CharDB, GF.Settings.db.farm = saved[1], saved[2], saved[3]
+    assert(ok, err)
+end)
+test("character summary, link export and import merge safely", function()
+    local C = GF.Domain.Characters
+    local a = {characters = {
+        ["R/A"] = {recipes = {[1] = {}, [2] = {}}, wealth = {{day = 10, gold = 100, items = 50}, {day = 11, gold = 200, items = 50}},
+            inventory = {bags = {counts = {[5] = 3}, at = 900000}, mail = {counts = {[6] = 1}, at = 800000}}},
+        ["R/B"] = {wealth = {{day = 11, gold = 1000, items = 0}}},
+    }}
+    local rows = C.Summary(a)
+    eq(rows[1].key, "R/B"); eq(rows[2].total, 250); eq(rows[2].recipes, 2); eq(rows[2].ages.bags, 900000)
+    local text = C.Export(a)
+    local b = {characters = {["R/A"] = {wealth = {{day = 10, gold = 1, items = 1}},
+        inventory = {bags = {counts = {[5] = 99}, at = 950000}}}}}
+    local res = C.Import(b, text)
+    eq(res.added, 1); eq(res.updated, 1)
+    eq(b.characters["R/B"].linked, true); eq(b.characters["R/B"].wealth[1].gold, 1000)
+    eq(#b.characters["R/A"].wealth, 2); eq(b.characters["R/A"].wealth[1].gold, 1)   -- own day kept, missing day added
+    eq(b.characters["R/A"].inventory.bags.counts[5], 99)                            -- local snapshot is newer
+    eq(b.characters["R/A"].inventory.mail.counts[6], 1)                             -- missing source taken
+    local bad = C.Import({}, text:gsub("1000", "9999"))
+    eq(bad, false)
+    local _, why = C.Import({}, "GF1~C|x~K|1"); eq(why, "checksum")
+    eq(select(2, C.Import({}, nil)), "empty")
+    assert(C.Forget(b, "R/B")); assert(not C.Forget(b, "R/B"))
+end)
+test("characters page renders rows, protects the current character and links accounts", function()
+    local V, app = GF.UI.CharactersView, GF.App
+    local saved = GF.CharDB
+    GF.CharDB = {characters = {[GF.Settings.GetCharacterKey()] = {wealth = {{day = 1, gold = 5, items = 0}}},
+        ["R/Old"] = {wealth = {{day = 1, gold = 9, items = 0}}}}}
+    local ok, err = pcall(function()
+        V.Refresh()
+        assert(V.lines[1]:IsShown() and V.lines[2]:IsShown() and not V.lines[3]:IsShown())
+        local forgot, reason = app:ForgetCharacter(GF.Settings.GetCharacterKey())
+        eq(forgot, false); eq(reason, "own_character")
+        assert(app:ForgetCharacter("R/Old"))
+        local text = app:ExportLink()
+        local good, result = app:ImportLink(text); assert(good); eq(result.added, 0)
+        local bad, code = app:ImportLink("nonsense"); eq(bad, false); eq(code, "link_checksum")
+        eq(V.Age(1000, 1000 + 7200), "2h"); eq(V.Age(nil, 5), "-")
+        GF.UI.SelectPage("characters")
+    end)
+    GF.CharDB = saved
+    assert(ok, err)
+end)
+test("price checker flags stale, disagreeing and below-vendor data and never trusts zero", function()
+    local PC = GF.Domain.PriceCheck
+    local r = PC.Evaluate({{source = "scan", copper = 100, age = 10}, {source = "tsm", copper = 120}}, 50)
+    eq(r.price, 100); eq(r.source, "scan"); eq(r.sources, 2); eq(next(r.flags), nil)
+    r = PC.Evaluate({{source = "scan", copper = 100, age = 3 * 86400}, {source = "tsm", copper = 400}}, 150)
+    assert(r.flags.stale and r.flags.disagree and r.flags.belowVendor)
+    r = PC.Evaluate({{source = "scan", copper = 0}, {source = "tsm"}}, nil)
+    assert(r.flags.none); eq(r.price, nil)
+    local s = PC.Summarize({{itemId = 1, result = r}, {itemId = 2, spread = 4, result = {flags = {disagree = true}}},
+        {itemId = 3, spread = 9, result = {flags = {belowVendor = true}}}}, 1)
+    eq(s.total, 3); eq(s.none, 1); eq(s.priced, 2); eq(#s.worst, 1); eq(s.worst[1].itemId, 3)
+end)
+test("optional price addons are used only when installed and never required", function()
+    local PS = GF.Domain.PriceSource
+    local order = PS.EffectiveOrder({"scan"}, {auctionator = true, tsm = false})
+    eq(#order, 2); eq(order[2], "auctionator")
+    eq(#PS.EffectiveOrder({"tsm", "scan"}, {tsm = true, auctionator = true}), 3)
+    eq(#PS.EffectiveOrder({"scan"}, nil), 1)
+    local saved = {_G.Auctionator, _G.TSM_API}
+    _G.Auctionator = nil; _G.TSM_API = nil
+    local PA = GF.PriceAddons
+    eq(PA.Installed().auctionator, false); eq(PA.Auctionator(5), nil); eq(PA.TSM(5), nil)
+    _G.Auctionator = {API = {v1 = {GetAuctionPriceByItemID = function(c, id) return c == "GoblinFlip" and id * 10 or nil end,
+        GetAuctionAgeByItemID = function() return 1 end}}}
+    _G.TSM_API = {GetCustomPriceValue = function(src, item) if item == "i:7" then return 777 end end}
+    local copper, age = PA.Auctionator(5); eq(copper, 50); eq(age, 86400)
+    eq(PA.TSM(7), 777); eq(PA.TSM(8), nil)
+    local result = GF.App:CheckPrice(7)
+    eq(result.source, "auctionator")
+    local lines = GF.App:GetPriceHealthLines(); eq(#lines, 3)
+    _G.Auctionator, _G.TSM_API = saved[1], saved[2]
+    SlashCmdList.GOBLINFLIP("pricecheck 7")
+    SlashCmdList.GOBLINFLIP("pricecheck")
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot
@@ -492,7 +742,7 @@ test("crafting page lists stored recipes, keeps selection, and shows the shoppin
         V.Refresh()
         assert(not V.empty:IsShown())
         assert(V.rowButtons[1]:IsShown())
-        assert(V.rowButtons[1]:GetText():find("Test", 1, true), "row text missing the recipe name")
+        assert(V.rowButtons[1].cells[1]:GetText():find("Test", 1, true), "row text missing the recipe name")
         V.rowButtons[1]:Click()
         eq(V.selectedRecipeId, 1)
         assert(V.shoppingButtons[1]:IsShown(), "shopping row missing")

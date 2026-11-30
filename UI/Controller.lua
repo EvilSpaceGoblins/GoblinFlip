@@ -15,6 +15,9 @@ function UI.SelectPage(name)
     UI.page = name
     for id, page in pairs(UI.pages) do page:SetShown(id == name) end
     if name == "crafting" and UI.CraftingView then UI.CraftingView.Refresh() end
+    if name == "overview" and UI.Overview then UI.Overview.Refresh() end
+    if name == "farm" and UI.FarmView then UI.FarmView.Refresh() end
+    if name == "characters" and UI.CharactersView then UI.CharactersView.Refresh() end
     UI.Notify("navigation")
 end
 function UI.Open(name)
@@ -26,11 +29,11 @@ function UI.Build(parent)
     local root = CreateFrame("Frame", nil, parent)
     UI.root, UI.pages = root, {}
     root:SetAllPoints()
-    local tabs = {{"trade", "Opportunities"}, {"crafting", "Crafting"}, {"ledger", "Ledger"}, {"history", "History"}, {"options", "Settings"}, {"health", "Health / setup"}}
+    local tabs = {{"overview", "Overview"}, {"trade", "Opportunities"}, {"crafting", "Crafting"}, {"farm", "Farm"}, {"characters", "Characters"}, {"ledger", "Ledger"}, {"history", "History"}, {"options", "Settings"}, {"health", "Health / setup"}}
     for i, tab in ipairs(tabs) do
         local id = tab[1]
-        local b = W.CreateButton(root, GF.L[tab[2]], 132, 24)
-        b:SetPoint("TOPLEFT", (i - 1) * 136, 0)
+        local b = W.CreateButton(root, GF.L[tab[2]], 84, 24)
+        b:SetPoint("TOPLEFT", (i - 1) * 87, 0)
         b:SetScript("OnClick", function() UI.SelectPage(id) end)
         local page = CreateFrame("Frame", nil, root)
         page:SetPoint("TOPLEFT", 0, -62)
@@ -75,6 +78,9 @@ function UI.Build(parent)
         frame:SetAllPoints()
     end
     UI.CraftingView.Create(UI.pages.crafting)
+    UI.Overview.Create(UI.pages.overview)
+    UI.FarmView.Create(UI.pages.farm)
+    UI.CharactersView.Create(UI.pages.characters)
     local optionsScroll, optionsContent = W.CreateScrollFrame(UI.pages.options)
     optionsScroll:SetPoint("TOPLEFT")
     optionsScroll:SetPoint("BOTTOMRIGHT", -25, 0)
@@ -95,7 +101,7 @@ function UI.Build(parent)
         self.elapsed = (self.elapsed or 0) + elapsed
         if self.elapsed >= 0.25 then self.elapsed = 0; UI.BuyPane.Refresh() end
     end)
-    UI.SelectPage("trade")
+    UI.SelectPage("overview")
 end
 function UI.Mount(parent)
     if not UI.root then UI.Build(parent) end
@@ -119,6 +125,9 @@ function UI.Notify(event)
             view.budget == 0 and "unlimited" or W.FormatMoney(view.budget)))
         if UI.page == "trade" then UI.ResultsTable.Refresh(); UI.BuyPane.Refresh() end
         if UI.page == "ledger" then UI.LedgerView.Refresh() end
+        if UI.page == "overview" and UI.Overview then UI.Overview.Refresh() end
+        if UI.page == "characters" and UI.CharactersView then UI.CharactersView.Refresh() end
+        if UI.page == "farm" and UI.FarmView then UI.FarmView.Refresh() end
         if UI.page == "crafting" and UI.CraftingView then UI.CraftingView.Refresh() end
         if UI.page == "history" then UI.History.RefreshSnapshots() end
         if UI.page == "health" then
@@ -126,6 +135,8 @@ function UI.Notify(event)
             for _, item in ipairs(GF.App.health or GF.Compat.GetHealth()) do
                 lines[#lines + 1] = item.name .. ": " .. item.state .. "\n" .. item.action .. "\n"
             end
+            lines[#lines + 1] = GF.L["Price data"]
+            for _, line in ipairs(GF.App:GetPriceHealthLines()) do lines[#lines + 1] = line end
             UI.healthText:SetText(table.concat(lines, "\n"))
         end
         if event == "reset" then UI.Filters.Refresh(); UI.Options.Refresh() end

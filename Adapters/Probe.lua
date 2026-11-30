@@ -18,6 +18,16 @@ local API_NAMES = {
     "GetItemInfo",
     "GetMerchantItemInfo",
     "C_AuctionHouse",
+    "C_Container",
+    "C_Container.GetContainerNumSlots",
+    "C_Container.GetContainerItemInfo",
+    "GetContainerNumSlots",
+    "GetInboxNumItems",
+    "GetInboxItemLink",
+    "C_Bank",
+    "BANK_CONTAINER",
+    "NUM_BANKBAGSLOTS",
+    "REAGENTBANK_CONTAINER",
 }
 
 -- Price-addon globals to check. Add more only when the owner asks.

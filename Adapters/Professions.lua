@@ -49,8 +49,7 @@ function Pro.Read()
         local ok, schematic = pcall(_G.C_TradeSkillUI.GetRecipeSchematic, recipeId, false)
         recipes[recipeId] = (ok and buildRecipe(schematic)) or {}
     end
-    _G.GoblinFlipCharDB = _G.GoblinFlipCharDB or {}
-    GF.CharDB = _G.GoblinFlipCharDB
+    if not GF.CharDB then return 0, 0, "not_ready" end
     local saved, skipped = GF.Domain.RecipeStore.Save(GF.CharDB,
         GF.Settings.GetCharacterKey(), recipes, _G.time and _G.time() or 0)
     Pro.saved, Pro.skipped, Pro.status = saved, skipped, "read"

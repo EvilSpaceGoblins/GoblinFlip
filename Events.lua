@@ -194,12 +194,27 @@ function App:BuildPurchaseManager()
     })
 end
 
+--- Character data (recipes, later inventory) is account-wide so every alt is visible.
+--- One-time copy of the old per-character file; existing account entries win.
+function App:MigrateCharacters(saved)
+    GF.CharDB = saved
+    saved.characters = type(saved.characters) == "table" and saved.characters or {}
+    local old = type(_G.GoblinFlipCharDB) == "table" and _G.GoblinFlipCharDB.characters
+    if type(old) == "table" then
+        for key, entry in pairs(old) do
+            if saved.characters[key] == nil then saved.characters[key] = entry end
+        end
+        _G.GoblinFlipCharDB.characters = nil
+    end
+end
+
 function App:Initialize()
     if self.initialized then
         return
     end
     local saved = self:EnsureDatabase()
     saved = GF.Settings.Initialize(saved)
+    self:MigrateCharacters(saved)
     GF.Compat.Probe()
     GF.Debug.enabled = settingValue("debug", false) == true
 
@@ -245,6 +260,8 @@ function App:Initialize()
     if GF.UI and GF.UI.MinimapIcon then
         GF.UI.MinimapIcon.Initialize()
     end
+
+    if GF.UI and GF.UI.SettingsCategory then pcall(GF.UI.SettingsCategory.Register) end
 
     -- Slash commands
     if GF.SlashCommands then
@@ -900,15 +917,90 @@ function App:SetSetting(key, value)
     return true
 end
 
-function App:GetItemPrice(itemId)
-    local order = GF.Domain.PriceSource.NormalizeOrder(settingValue("priceSources", {"scan"}))
-    local providers = {
+--- Price order in effect: the saved order plus installed optional sources at the end.
+function App:GetPriceOrder()
+    local installed = GF.PriceAddons and GF.PriceAddons.Installed() or {}
+    return GF.Domain.PriceSource.EffectiveOrder(settingValue("priceSources", {"scan"}), installed)
+end
+
+function App:PriceProviders()
+    local PA = GF.PriceAddons
+    return {
         scan = function(id, now)
             local snap = GF.Settings.db and GF.Settings.db.priceSnapshot
             return GF.Domain.PriceSource.GetScanPrice(snap, self.identity and self.identity.key, id, now)
         end,
+        auctionator = PA and PA.Auctionator,
+        tsm = PA and PA.TSM,
     }
-    return GF.Domain.PriceSource.GetPrice(itemId, order, providers, nowOf())
+end
+
+function App:GetItemPrice(itemId)
+    return GF.Domain.PriceSource.GetPrice(itemId, self:GetPriceOrder(), self:PriceProviders(), nowOf())
+end
+
+--- Readings of every source in order, for the price checker.
+function App:GetPriceReadings(itemId)
+    local readings, providers, now = {}, self:PriceProviders(), nowOf()
+    for _, name in ipairs(self:GetPriceOrder()) do
+        local fn = providers[name]
+        local copper, age = nil, nil
+        if fn then copper, age = fn(itemId, now) end
+        readings[#readings + 1] = {source = name, copper = copper, age = age}
+    end
+    return readings
+end
+
+function App:CheckPrice(itemId)
+    local vendor = self:GetVendorSell(itemId)
+    local readings = self:GetPriceReadings(itemId)
+    local result = GF.Domain.PriceCheck.Evaluate(readings, vendor)
+    local lo, hi
+    for _, r in ipairs(readings) do
+        if r.copper then lo = math.min(lo or r.copper, r.copper); hi = math.max(hi or r.copper, r.copper) end
+    end
+    return result, readings, vendor, (lo and hi / lo) or 0
+end
+
+--- Checks every item the crafting and inventory data touches. Returns the summary.
+function App:AuditPrices()
+    local ctx = self:GetCraftContext()
+    local ids = {}
+    for _, recipe in pairs(ctx.recipes) do
+        ids[recipe.outputItemId] = true
+        for _, reagent in ipairs(recipe.reagents) do ids[reagent.itemId] = true end
+    end
+    for itemId in pairs(ctx.totals) do ids[itemId] = true end
+    local entries = {}
+    for itemId in pairs(ids) do
+        local result, _, _, spread = self:CheckPrice(itemId)
+        entries[#entries + 1] = {itemId = itemId, result = result, spread = spread}
+    end
+    return GF.Domain.PriceCheck.Summarize(entries, 5)
+end
+
+--- Lines for the Health page: which sources are active and what the price audit found.
+function App:GetPriceHealthLines()
+    local installed = GF.PriceAddons and GF.PriceAddons.Installed() or {}
+    local snap = GF.Settings.db and GF.Settings.db.priceSnapshot
+    local scan = snap and snap.items and next(snap.items) and
+        string.format("%s: %d items, %d min old", GF.L["Own scan"], self:CountSnapshot(snap),
+            math.floor(math.max(0, nowOf() - (snap.observedAt or 0)) / 60))
+        or (GF.L["Own scan"] .. ": " .. GF.L["no data yet"])
+    local s = self:AuditPrices()
+    return {
+        scan,
+        string.format("Auctionator: %s   TSM: %s", installed.auctionator and GF.L["found"] or GF.L["not installed"],
+            installed.tsm and GF.L["found"] or GF.L["not installed"]),
+        string.format(GF.L["Price audit: %d items, %d priced, %d without price, %d stale, %d disagree, %d below vendor"],
+            s.total, s.priced, s.none, s.stale, s.disagree, s.belowVendor),
+    }
+end
+
+function App:CountSnapshot(snap)
+    local n = 0
+    for _ in pairs(snap.items) do n = n + 1 end
+    return n
 end
 
 --- Vendor sell price from the client, or nil. A zero or missing price is never returned.
@@ -927,27 +1019,67 @@ function App:GetOwnedCount(itemId)
 end
 
 function App:GetCraftContext()
-    local recipes = GF.Domain.RecipeStore.Recipes(GF.CharDB, GF.Settings.GetCharacterKey())
+    local db = GF.CharDB or {}
+    local recipes, knownBy = {}, {}
+    local keys = {}
+    for key in pairs(db.characters or {}) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        for recipeId, recipe in pairs(GF.Domain.RecipeStore.Recipes(db, key)) do
+            recipes[recipeId] = recipes[recipeId] or recipe
+            knownBy[recipeId] = knownBy[recipeId] or {}
+            table.insert(knownBy[recipeId], key)
+        end
+    end
+    local totals = GF.Domain.Inventory.Totals(db)
+    local hasSnapshot = next(totals) ~= nil
     local merchant = (GF.Settings.db and GF.Settings.db.merchantPrices) or {}
     local PS = GF.Domain.PriceSource
     return {
         recipes = recipes,
+        knownBy = knownBy,
+        totals = totals,
         index = GF.Domain.CraftEngine.BuildIndex(recipes),
         ahUnit = function(itemId) return (self:GetItemPrice(itemId)) end,
         npcBuy = function(itemId) return (PS.MerchantPrice(merchant, itemId)) end,
         npcSell = function(itemId) return self:GetVendorSell(itemId) end,
-        owned = function(itemId) return self:GetOwnedCount(itemId) end,
+        -- Account-wide stock once any inventory has been scanned, else this character only.
+        owned = function(itemId)
+            local t = totals[itemId]
+            if t then return t.total end
+            return hasSnapshot and 0 or self:GetOwnedCount(itemId)
+        end,
         ahCutPercent = settingValue("ahCutPercent", 5),
     }
 end
 
---- Crafting rows, most profitable first. Incomplete rows come last.
+--- The known character already holding most of the recipe's reagents; ties go to this
+--- character, then key order. ponytail: intermediate recipes may belong to another alt.
+function App:PickCrafter(recipeId, ctx)
+    local recipe, me = ctx.recipes[recipeId], GF.Settings.GetCharacterKey()
+    local best, bestScore
+    for _, key in ipairs(ctx.knownBy[recipeId] or {}) do
+        local score = 0
+        for _, reagent in ipairs(recipe.reagents) do
+            local t = ctx.totals[reagent.itemId]
+            local c = t and t.byChar[key]
+            local have = c and ((c.bags or 0) + (c.bank or 0) + (c.mail or 0)) or 0
+            score = score + math.min(have, reagent.count)
+        end
+        if key == me then score = score + 0.5 end
+        if not bestScore or score > bestScore then best, bestScore = key, score end
+    end
+    return best
+end
+
+--- Crafting rows over every character's recipes, most profitable first. Incomplete rows come last.
 function App:GetCraftRows()
     local ctx = self:GetCraftContext()
     local rows = {}
     for recipeId, recipe in pairs(ctx.recipes) do
         local row = GF.Domain.CraftEngine.EvaluateRecipe(recipeId, ctx)
         row.name = recipe.name or ("#" .. tostring(recipeId))
+        row.crafter = self:PickCrafter(recipeId, ctx)
         rows[#rows + 1] = row
     end
     table.sort(rows, function(a, b)
@@ -958,20 +1090,183 @@ function App:GetCraftRows()
     return rows
 end
 
---- Items to buy for one recipe, most expensive first. unit is the cheapest known price.
+--- Shopping list for one recipe. Returns buy, have, crafter.
+--- buy: items to purchase, most expensive first (unit is the cheapest known price).
+--- have: owned stock to use, {itemId, charKey, source, qty}; charKey ~= crafter means send it over.
 function App:GetCraftShopping(recipeId)
     local ctx = self:GetCraftContext()
     local row = GF.Domain.CraftEngine.EvaluateRecipe(recipeId, ctx)
+    local crafter = ctx.recipes[recipeId] and self:PickCrafter(recipeId, ctx)
     local merchant = (GF.Settings.db and GF.Settings.db.merchantPrices) or {}
-    local list = {}
+    local buy, have = {}, {}
     for itemId, qty in pairs(row.buys or {}) do
         local ah = self:GetItemPrice(itemId)
         local npc = GF.Domain.PriceSource.MerchantPrice(merchant, itemId)
         local unit = (ah and npc and math.min(ah, npc)) or ah or npc
-        list[#list + 1] = {itemId = itemId, qty = qty, unit = unit, cost = unit and unit * qty or nil}
+        buy[#buy + 1] = {itemId = itemId, qty = qty, unit = unit, cost = unit and unit * qty or nil}
     end
-    table.sort(list, function(a, b) return (a.cost or 0) > (b.cost or 0) end)
-    return list
+    table.sort(buy, function(a, b) return (a.cost or 0) > (b.cost or 0) end)
+    for itemId, qty in pairs(row.used or {}) do
+        for _, part in ipairs(GF.Domain.Inventory.Allocate(ctx.totals, itemId, qty, crafter)) do
+            part.itemId = itemId
+            have[#have + 1] = part
+        end
+    end
+    table.sort(have, function(a, b)
+        if a.itemId ~= b.itemId then return a.itemId < b.itemId end
+        return a.charKey < b.charKey
+    end)
+    return buy, have, crafter
+end
+
+--- Everything owned on the account worth selling, best value first.
+function App:GetSellList()
+    local ctx = self:GetCraftContext()
+    return GF.Domain.Inventory.SellList(ctx.totals, ctx)
+end
+
+--- Records this character's gold and item value for today. Item value is the best sell
+--- route (AH after the cut, or vendor) over everything it holds; unpriced items count 0.
+function App:RecordWealth()
+    if not GF.CharDB then return false end
+    local key, now = GF.Settings.GetCharacterKey(), nowOf()
+    local entry = GF.CharDB.characters and GF.CharDB.characters[key]
+    local cut, PS, items = settingValue("ahCutPercent", 5), GF.Domain.PriceSource, 0
+    for _, snap in pairs(entry and entry.inventory or {}) do
+        for itemId, n in pairs(snap.counts or {}) do
+            local ah = self:GetItemPrice(itemId)
+            if ah then ah = PS.SellToAH(ah, cut) end
+            items = items + n * math.max(ah or 0, self:GetVendorSell(itemId) or 0)
+        end
+    end
+    return GF.Domain.Wealth.Record(GF.CharDB, key, {gold = GF.Compat.GetMoney(), items = items}, now)
+end
+
+--- Plain data for the Overview page.
+function App:GetOverview(days)
+    days = days or 30
+    local db, now = GF.CharDB or {}, nowOf()
+    local series = GF.Domain.Wealth.Series(db, days, now)
+    local totals = GF.Domain.Inventory.Totals(db)
+    local rows = GF.Domain.Inventory.SellList(totals, self:GetCraftContext())
+    local sellValue = 0
+    for _, r in ipairs(rows) do sellValue = sellValue + r.value end
+    local crafts = self:GetCraftRows()
+    return {
+        series = series,
+        summary = GF.Domain.Wealth.Summary(series),
+        characters = GF.Domain.Wealth.PerCharacter(db),
+        topSell = {rows[1], rows[2], rows[3], rows[4], rows[5]},
+        sellValue = sellValue,
+        bestCraft = crafts[1] and crafts[1].profit and crafts[1] or nil,
+        lastScanAt = self.lastScanAt,
+        now = now,
+    }
+end
+
+--- Farm state lives in the account DB: db.farm = {current = session, sessions = {...}}.
+function App:FarmDB()
+    local db = GF.Settings.db
+    db.farm = type(db.farm) == "table" and db.farm or {}
+    db.farm.sessions = type(db.farm.sessions) == "table" and db.farm.sessions or {}
+    return db.farm
+end
+
+--- Craft use of one unit of a looted item: the best finished-product value per unit over
+--- every known recipe that uses it, with the other reagents priced as usual.
+function App:FarmContext()
+    local ctx = self:GetCraftContext()
+    local usedIn = {}
+    for recipeId, recipe in pairs(ctx.recipes) do
+        for _, reagent in ipairs(recipe.reagents) do
+            usedIn[reagent.itemId] = usedIn[reagent.itemId] or {}
+            table.insert(usedIn[reagent.itemId], {recipeId = recipeId, count = reagent.count, name = recipe.name})
+        end
+    end
+    ctx.craftUnit = function(itemId)
+        local bestUnit, bestId, bestName
+        for _, use in ipairs(usedIn[itemId] or {}) do
+            local derived = setmetatable({owned = function(id) return id == itemId and use.count or 0 end}, {__index = ctx})
+            local row = GF.Domain.CraftEngine.EvaluateRecipe(use.recipeId, derived)
+            if row.complete and row.profit and row.profit > 0 then
+                local unit = math.floor((row.profit) / use.count)
+                if unit > 0 and (not bestUnit or unit > bestUnit) then
+                    bestUnit, bestId, bestName = unit, use.recipeId, use.name or ("#" .. use.recipeId)
+                end
+            end
+        end
+        return bestUnit, bestId, bestName
+    end
+    return ctx
+end
+
+function App:FarmStart(name)
+    local farm = self:FarmDB()
+    if farm.current then return false, "farm_running" end
+    if not (GF.Inventory and GF.Inventory.BagCounts) then return false, "farm_unavailable" end
+    farm.current = GF.Domain.Farm.Start(name, nowOf(), GF.Inventory.BagCounts(), GF.Compat.GetMoney())
+    self.farmValue, self.farmDirty = nil, true
+    self:Save()
+    notify("farm")
+    return true
+end
+
+--- Live numbers of the running session, or nil. Re-values only after bags or money changed
+--- and at most every 2 seconds, so the HUD can call this every second.
+function App:GetFarmStatus(force)
+    local s = self:FarmDB().current
+    if not s then return nil end
+    local now = nowOf()
+    if force or not self.farmValue or (self.farmDirty and now - (self.farmComputedAt or 0) >= 2) then
+        GF.Domain.Farm.Update(s, GF.Inventory.BagCounts(), GF.Compat.GetMoney())
+        self.farmValue = GF.Domain.Farm.Value(s, self:FarmContext())
+        self.farmDirty, self.farmComputedAt = false, now
+    end
+    local F, v = GF.Domain.Farm, self.farmValue
+    local seconds = F.Elapsed(s, now)
+    return {session = s, value = v, seconds = seconds, perHour = F.PerHour(v.total, seconds),
+        goldPerHour = F.PerHour(v.gold, seconds), bestPerHour = F.PerHour(v.bestTotal, seconds)}
+end
+
+function App:FarmStop()
+    local farm = self:FarmDB()
+    local status = farm.current and self:GetFarmStatus(true)
+    if not status then return false, "farm_not_running" end
+    GF.Domain.Farm.Stop(farm, farm.current, status.value, nowOf())
+    farm.current, self.farmValue = nil, nil
+    self:Save()
+    notify("farm")
+    return true, farm.sessions[1]
+end
+
+--- Ranked farms and the latest sessions, for the Farm page.
+function App:GetFarmHistory()
+    local farm = self:FarmDB()
+    local recent = {}
+    for i = 1, math.min(8, #farm.sessions) do recent[i] = farm.sessions[i] end
+    return {ranking = GF.Domain.Farm.Rank(farm.sessions), recent = recent}
+end
+
+function App:GetCharacters()
+    return GF.Domain.Characters.Summary(GF.CharDB), GF.Settings.GetCharacterKey()
+end
+
+--- Forgets another character's data. The current character cannot be forgotten.
+function App:ForgetCharacter(key)
+    if key == GF.Settings.GetCharacterKey() then return false, "own_character" end
+    local ok = GF.Domain.Characters.Forget(GF.CharDB, key)
+    if ok then self:Save(); notify("characters") end
+    return ok
+end
+
+function App:ExportLink() return GF.Domain.Characters.Export(GF.CharDB) end
+
+function App:ImportLink(text)
+    local result, reason = GF.Domain.Characters.Import(GF.CharDB, text)
+    if not result then return false, "link_" .. tostring(reason) end
+    self:Save()
+    notify("characters")
+    return true, result
 end
 
 function App:GetView()
@@ -1279,6 +1574,13 @@ function App:ReasonText(reason)
         market_changed = GF.L["Other market history is read-only."],
         unavailable = GF.L["No live offers matched this item."],
         confirmation_timeout = GF.L["Purchase outcome is uncertain."],
+        own_character = GF.L["The current character cannot be forgotten."],
+        link_checksum = GF.L["The link text is damaged or incomplete."],
+        link_empty = GF.L["Paste the link text first."],
+        link_version = GF.L["This link text is from an unknown version."],
+        farm_running = GF.L["A farm session is already running."],
+        farm_not_running = GF.L["No farm session is running."],
+        farm_unavailable = GF.L["Bag reading is not available on this client."],
     }
     return map[reason] or tostring(reason or "?")
 end

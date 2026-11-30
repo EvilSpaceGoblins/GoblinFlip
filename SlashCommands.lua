@@ -26,11 +26,14 @@ local COMMANDS = {
             print("  /gf scan        - " .. GF.L["Start a new scan"])
             print("  /gf help        - " .. GF.L["Show this help"])
             print("  /gf settings    - " .. GF.L["Open settings panel"])
+            print("  /gf farm        - " .. GF.L["Farm sessions: start [name], stop, hud"])
+            print("  /gf config      - " .. GF.L["Open the AddOns settings entry"])
             print("  /gf budget      - " .. GF.L["Reset session budget"])
             print("  /gf reset       - " .. GF.L["Reset all data (DANGEROUS)"])
             print("  /gf standalone  - " .. GF.L["Toggle standalone window"])
             print("  /gf diagnostics - " .. GF.L["Print diagnostics"])
             print("  /gf probe [itemId] - " .. GF.L["Probe this client's APIs"])
+            print("  /gf pricecheck [itemId] - " .. GF.L["Check price sources and data quality"])
             print("  /gf price <itemId> - " .. GF.L["Show the price for an item ID"])
         end,
         help = GF.L["Show help"],
@@ -45,6 +48,35 @@ local COMMANDS = {
             else GF.UI.Open("options") end
         end,
         help = GF.L["Open settings panel"],
+    },
+    farm = {
+        func = function(args)
+            local sub, rest = (args or ""):match("^(%S*)%s*(.*)$")
+            sub = sub:lower()
+            local function report(ok, reason)
+                if ok == false then GF.Util.Print(GF.App:ReasonText(reason)) end
+                return ok
+            end
+            if sub == "start" then
+                if report(GF.App:FarmStart(rest)) then GF.UI.FarmHUD.Show(); GF.Util.Print(GF.L["Farm session started."]) end
+            elseif sub == "stop" then
+                local ok, result = GF.App:FarmStop()
+                if report(ok, result) then
+                    GF.Util.Print(string.format("%s: %s / h", result.name, GF.Util.FormatMoney(result.result.perHour)))
+                end
+            elseif sub == "hud" then
+                GF.UI.FarmHUD.Toggle()
+            else
+                GF.UI.Open("farm")
+            end
+        end,
+        help = GF.L["Farm sessions: start [name], stop, hud"],
+    },
+    config = {
+        func = function()
+            if not GF.UI.SettingsCategory.Open() then GF.UI.Open("options") end
+        end,
+        help = GF.L["Open the AddOns settings entry"],
     },
     budget = {
         func = function()
@@ -115,6 +147,35 @@ local COMMANDS = {
             if GF.Probe then GF.Probe.Print(GF.Probe.Run(tonumber(args))) end
         end,
         help = GF.L["Probe this client's APIs"],
+    },
+    pricecheck = {
+        func = function(args)
+            local PC = GF.Domain.PriceCheck
+            local itemId = tonumber(args)
+            local function money(c) return c and GF.Util.FormatMoney(c) or "-" end
+            if itemId then
+                local result, readings, vendor = GF.App:CheckPrice(itemId)
+                for _, r in ipairs(readings) do
+                    GF.Util.Print(string.format("  %s: %s%s", r.source, money(r.copper),
+                        r.age and string.format(" (%d min old)", math.floor(r.age / 60)) or ""))
+                end
+                GF.Util.Print(string.format("  vendor: %s", money(vendor)))
+                local flags = {}
+                for flag in pairs(result.flags) do flags[#flags + 1] = flag end
+                table.sort(flags)
+                GF.Util.Print(string.format("%d: %s via %s%s", itemId, money(result.price), tostring(result.source),
+                    #flags > 0 and (" [" .. table.concat(flags, ", ") .. "]") or " [ok]"))
+                return
+            end
+            for _, line in ipairs(GF.App:GetPriceHealthLines()) do GF.Util.Print(line) end
+            for _, e in ipairs(GF.App:AuditPrices().worst) do
+                local flags = {}
+                for flag in pairs(e.result.flags) do flags[#flags + 1] = flag end
+                table.sort(flags)
+                GF.Util.Print(string.format("  check %d: %s [%s]", e.itemId, money(e.result.price), table.concat(flags, ", ")))
+            end
+        end,
+        help = GF.L["Check price sources and data quality"],
     },
     price = {
         func = function(args)
