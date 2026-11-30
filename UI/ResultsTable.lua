@@ -69,6 +69,10 @@ function ResultsTable.Create(parent)
         ResultsTable.Refresh()
     end)
 
+    ResultsTable.empty = Widgets.CreateFontString(frame, "", "GameFontNormal")
+    ResultsTable.empty:SetPoint("TOP", 0, -60)
+    ResultsTable.empty:SetWidth(520)
+
     -- Row templates will be created on demand
     ResultsTable.Refresh()
 
@@ -177,6 +181,20 @@ function ResultsTable.Refresh()
     local rows = {}
     for i, row in ipairs(view.rows or {}) do rows[i] = row end
     ResultsTable.data = rows
+
+    if ResultsTable.empty then
+        local text = ""
+        if #rows == 0 then
+            if not GF.App:IsAuctionHouseOpen() then
+                text = GF.L["No opportunities yet. Open the auction house and press Scan."]
+            elseif (view.lastScanAt or 0) > 0 then
+                text = GF.L["The last scan found nothing that meets your filters."]
+            else
+                text = GF.L["No scan yet. Press Scan."]
+            end
+        end
+        ResultsTable.empty:SetText(text)
+    end
 
     -- Sort
     ResultsTable.data = GF.Util.SortStable(ResultsTable.data, function(a, b)

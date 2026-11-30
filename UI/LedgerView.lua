@@ -81,6 +81,8 @@ function Ledger.Create(parent)
     Ledger.scroll:SetPoint("BOTTOMRIGHT", -25, 5)
     Ledger.content:SetWidth(950)
     Ledger.scroll:SetScript("OnVerticalScroll", function(self, offset) self:SetVerticalScroll(offset); Ledger.Refresh() end)
+    Ledger.empty = W.CreateFontString(f, GF.L["No transactions yet. Purchases you confirm are recorded here."], "GameFontNormal")
+    Ledger.empty:SetPoint("TOPLEFT", 12, -150)
     return f
 end
 function Ledger.Refresh()
@@ -90,6 +92,7 @@ function Ledger.Refresh()
         m.transactions, W.FormatMoney(m.confirmedSpend), W.FormatMoney(m.realizedProceeds), W.FormatMoney(m.realizedProfit),
         W.FormatMoney(m.uncertainSpend), Ledger.selectedId or "none", #GF.Mailbox.observations, #GF.Merchant.observations))
     local data = GF.App:GetLedgerTransactions({})
+    if Ledger.empty then Ledger.empty:SetShown(#data == 0) end
     data = GF.Util.SortStable(data, function(a, b) return (a.createdAt or 0) > (b.createdAt or 0) end)
     local offset = math.floor((Ledger.scroll:GetVerticalScroll() or 0) / 28)
     local count = math.max(1, math.ceil(Ledger.scroll:GetHeight() / 28) + 1)

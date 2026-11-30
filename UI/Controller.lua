@@ -95,10 +95,11 @@ function UI.Build(parent)
         local frame = pair[2].Create(UI.pages[pair[1]])
         frame:SetAllPoints()
     end
-    UI.CraftingView.Create(UI.pages.crafting)
-    UI.Overview.Create(UI.pages.overview)
-    UI.FarmView.Create(UI.pages.farm)
-    UI.CharactersView.Create(UI.pages.characters)
+    -- Every page content frame needs anchors, or WoW gives it no size and draws nothing.
+    for _, pair in ipairs({{"crafting", UI.CraftingView}, {"overview", UI.Overview}, {"farm", UI.FarmView},
+        {"characters", UI.CharactersView}}) do
+        pair[2].Create(UI.pages[pair[1]]):SetAllPoints()
+    end
     local optionsScroll, optionsContent = W.CreateScrollFrame(UI.pages.options)
     optionsScroll:SetPoint("TOPLEFT")
     optionsScroll:SetPoint("BOTTOMRIGHT", -25, 0)

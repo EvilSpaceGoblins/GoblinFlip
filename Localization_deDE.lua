@@ -8,6 +8,10 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["No opportunities yet. Open the auction house and press Scan."] = "Noch keine Gelegenheiten. Auktionshaus öffnen und Scan drücken.",
+    ["The last scan found nothing that meets your filters."] = "Der letzte Scan fand nichts, das deine Filter erfüllt.",
+    ["No scan yet. Press Scan."] = "Noch kein Scan. Scan drücken.",
+    ["No transactions yet. Purchases you confirm are recorded here."] = "Noch keine Transaktionen. Bestätigte Käufe erscheinen hier.",
     ["Minimap icon: show, hide, reset"] = "Minimap-Symbol: show, hide, reset",
     ["Step %d of %d"] = "Schritt %d von %d",
     ["Where do prices come from?"] = "Woher kommen die Preise?",

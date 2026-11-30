@@ -768,6 +768,16 @@ test("minimap icon reports its state and can be reset", function()
     SlashCmdList.GOBLINFLIP("minimap")
     assert(type(_G.GoblinFlip_OnAddonCompartmentClick) == "function")
 end)
+test("every page has a content frame with anchors, or WoW would draw nothing", function()
+    SlashCmdList.GOBLINFLIP("")
+    for id, page in pairs(GF.UI.pages) do
+        local anchored = false
+        for _, frame in ipairs(mock.frames) do
+            if frame.parent == page and (frame.allPoints or frame.point) then anchored = true end
+        end
+        assert(anchored, "page '" .. id .. "' has no anchored content frame")
+    end
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

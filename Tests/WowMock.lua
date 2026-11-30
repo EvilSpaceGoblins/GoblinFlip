@@ -26,6 +26,7 @@ function methods:SetText(text)
 end
 function methods:GetText() return self.text or "" end
 function methods:SetPoint(...) assert(type(self) == "table", "SetPoint requires self"); self.point = {...} end
+function methods:SetAllPoints() self.allPoints = true end
 function methods:SetParent(parent) self.parent = parent end
 function methods:GetParent() return self.parent end
 function methods:SetSize(w, h) self.width, self.height = w, h end
