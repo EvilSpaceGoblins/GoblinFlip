@@ -1089,6 +1089,89 @@ function App:GetOverview(days)
     }
 end
 
+--- Farm state lives in the account DB: db.farm = {current = session, sessions = {...}}.
+function App:FarmDB()
+    local db = GF.Settings.db
+    db.farm = type(db.farm) == "table" and db.farm or {}
+    db.farm.sessions = type(db.farm.sessions) == "table" and db.farm.sessions or {}
+    return db.farm
+end
+
+--- Craft use of one unit of a looted item: the best finished-product value per unit over
+--- every known recipe that uses it, with the other reagents priced as usual.
+function App:FarmContext()
+    local ctx = self:GetCraftContext()
+    local usedIn = {}
+    for recipeId, recipe in pairs(ctx.recipes) do
+        for _, reagent in ipairs(recipe.reagents) do
+            usedIn[reagent.itemId] = usedIn[reagent.itemId] or {}
+            table.insert(usedIn[reagent.itemId], {recipeId = recipeId, count = reagent.count, name = recipe.name})
+        end
+    end
+    ctx.craftUnit = function(itemId)
+        local bestUnit, bestId, bestName
+        for _, use in ipairs(usedIn[itemId] or {}) do
+            local derived = setmetatable({owned = function(id) return id == itemId and use.count or 0 end}, {__index = ctx})
+            local row = GF.Domain.CraftEngine.EvaluateRecipe(use.recipeId, derived)
+            if row.complete and row.profit and row.profit > 0 then
+                local unit = math.floor((row.profit) / use.count)
+                if unit > 0 and (not bestUnit or unit > bestUnit) then
+                    bestUnit, bestId, bestName = unit, use.recipeId, use.name or ("#" .. use.recipeId)
+                end
+            end
+        end
+        return bestUnit, bestId, bestName
+    end
+    return ctx
+end
+
+function App:FarmStart(name)
+    local farm = self:FarmDB()
+    if farm.current then return false, "farm_running" end
+    if not (GF.Inventory and GF.Inventory.BagCounts) then return false, "farm_unavailable" end
+    farm.current = GF.Domain.Farm.Start(name, nowOf(), GF.Inventory.BagCounts(), GF.Compat.GetMoney())
+    self.farmValue, self.farmDirty = nil, true
+    self:Save()
+    notify("farm")
+    return true
+end
+
+--- Live numbers of the running session, or nil. Re-values only after bags or money changed
+--- and at most every 2 seconds, so the HUD can call this every second.
+function App:GetFarmStatus(force)
+    local s = self:FarmDB().current
+    if not s then return nil end
+    local now = nowOf()
+    if force or not self.farmValue or (self.farmDirty and now - (self.farmComputedAt or 0) >= 2) then
+        GF.Domain.Farm.Update(s, GF.Inventory.BagCounts(), GF.Compat.GetMoney())
+        self.farmValue = GF.Domain.Farm.Value(s, self:FarmContext())
+        self.farmDirty, self.farmComputedAt = false, now
+    end
+    local F, v = GF.Domain.Farm, self.farmValue
+    local seconds = F.Elapsed(s, now)
+    return {session = s, value = v, seconds = seconds, perHour = F.PerHour(v.total, seconds),
+        goldPerHour = F.PerHour(v.gold, seconds), bestPerHour = F.PerHour(v.bestTotal, seconds)}
+end
+
+function App:FarmStop()
+    local farm = self:FarmDB()
+    local status = farm.current and self:GetFarmStatus(true)
+    if not status then return false, "farm_not_running" end
+    GF.Domain.Farm.Stop(farm, farm.current, status.value, nowOf())
+    farm.current, self.farmValue = nil, nil
+    self:Save()
+    notify("farm")
+    return true, farm.sessions[1]
+end
+
+--- Ranked farms and the latest sessions, for the Farm page.
+function App:GetFarmHistory()
+    local farm = self:FarmDB()
+    local recent = {}
+    for i = 1, math.min(8, #farm.sessions) do recent[i] = farm.sessions[i] end
+    return {ranking = GF.Domain.Farm.Rank(farm.sessions), recent = recent}
+end
+
 function App:GetView()
     local rows = self:GetRows()
     local metrics = GF.Domain.ProfitEngine.Metrics(rows, {
@@ -1394,6 +1477,9 @@ function App:ReasonText(reason)
         market_changed = GF.L["Other market history is read-only."],
         unavailable = GF.L["No live offers matched this item."],
         confirmation_timeout = GF.L["Purchase outcome is uncertain."],
+        farm_running = GF.L["A farm session is already running."],
+        farm_not_running = GF.L["No farm session is running."],
+        farm_unavailable = GF.L["Bag reading is not available on this client."],
     }
     return map[reason] or tostring(reason or "?")
 end

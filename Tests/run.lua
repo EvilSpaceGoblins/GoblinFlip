@@ -572,6 +572,62 @@ test("craft rows filter by crafter and completeness and sort with missing values
     local asc = CE.Arrange(rows, {desc = false})
     eq(asc[1].name, "a"); eq(asc[4].name, "d")
 end)
+test("farm session counts only gains, values best use, ranks per hour", function()
+    local F = GF.Domain.Farm
+    local s = F.Start("Mine", 1000, {[1] = 5, [2] = 10}, 500)
+    F.Update(s, {[1] = 8, [2] = 4, [3] = 20}, 800)          -- item 2 spent: not negative loot
+    eq(s.items[1], 3); eq(s.items[2], nil); eq(s.items[3], 20); eq(s.gold, 300)
+    local ctx = {
+        ahUnit = function(id) return id == 1 and 100 or nil end, npcSell = function(id) return id == 3 and 7 or nil end,
+        ahCutPercent = 0,
+        craftUnit = function(id) if id == 1 then return 250, 9, "Bar" end end,
+    }
+    local v = F.Value(s, ctx)
+    eq(v.rows[1].itemId, 1); eq(v.rows[1].use, "craft"); eq(v.rows[1].bestValue, 750); eq(v.rows[1].rawValue, 300)
+    eq(v.rows[2].use, "sell"); eq(v.bestTotal, 750 + 140); eq(v.total, 300 + 890)
+    eq(F.PerHour(v.total, 3600), 1190); eq(F.PerHour(5, 0), 0)
+    local db = {}
+    assert(F.Stop(db, s, v, 1000 + 3600)); assert(not F.Stop(db, s, v, 9999))
+    eq(db.sessions[1].result.perHour, 1190); eq(db.sessions[1].baseline, nil)
+    local s2 = F.Start("Mine", 0, {}, 0); s2.items = {}; s2.gold = 100
+    F.Stop(db, s2, {gold = 100, rawTotal = 0, bestTotal = 0, total = 100}, 3600)
+    local s3 = F.Start("Other", 0, {}, 0); s3.gold = 5000
+    F.Stop(db, s3, {gold = 5000, rawTotal = 0, bestTotal = 0, total = 5000}, 3600)
+    local rank = F.Rank(db.sessions)
+    eq(rank[1].name, "Other"); eq(rank[2].name, "Mine"); eq(rank[2].runs, 2); eq(rank[2].perHour, 645)
+end)
+test("farm start, live status, stop through the app, HUD and page text", function()
+    local app, saved = GF.App, {_G.C_Container, GF.CharDB, GF.Settings.db.farm}
+    GF.CharDB = GF.Settings.db
+    GF.Settings.db.farm = nil
+    local bag = {[1] = {itemID = 7, stackCount = 2}}
+    _G.C_Container = {GetContainerNumSlots = function(b) return b == 0 and 1 or 0 end,
+        GetContainerItemInfo = function(_, slot) return bag[slot] end}
+    local ok, err = pcall(function()
+        assert(app:FarmStart("Test farm"))
+        local again, reason = app:FarmStart("x"); eq(again, false); eq(reason, "farm_running")
+        bag[1] = {itemID = 7, stackCount = 6}
+        app.farmDirty = true
+        local st = app:GetFarmStatus(true)
+        eq(st.session.items[7], 4)
+        local lines = GF.UI.FarmHUD.Format(st)
+        assert(lines[1]:find("Test farm", 1, true), "HUD title")
+        local text = GF.UI.FarmView.Format(st, app:GetFarmHistory())
+        assert(text.summary:find("Test farm", 1, true))
+        GF.UI.SelectPage("farm")
+        local stopped, session = app:FarmStop()
+        assert(stopped); eq(session.name, "Test farm")
+        eq(app:GetFarmStatus(), nil)
+        local stopAgain, why = app:FarmStop(); eq(stopAgain, false); eq(why, "farm_not_running")
+        eq(app:GetFarmHistory().ranking[1] ~= nil or session.result.seconds == 0, true)
+        SlashCmdList.GOBLINFLIP("farm start Slash")
+        assert(app:FarmDB().current)
+        SlashCmdList.GOBLINFLIP("farm stop")
+        eq(app:FarmDB().current, nil)
+    end)
+    _G.C_Container, GF.CharDB, GF.Settings.db.farm = saved[1], saved[2], saved[3]
+    assert(ok, err)
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

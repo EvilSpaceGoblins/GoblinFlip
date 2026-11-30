@@ -8,6 +8,16 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Farm"] = "Farmen", ["Gold"] = "Gold", ["Total value"] = "Gesamtwert", ["Sell raw"] = "Roh verkaufen",
+    ["craft"] = "herstellen", ["sell"] = "verkaufen", ["no price"] = "kein Preis", ["Stop"] = "Stopp",
+    ["No loot yet."] = "Noch keine Beute.", ["Farm name"] = "Farm-Name", ["Start farming"] = "Farmen starten",
+    ["Stop and save"] = "Stoppen und speichern", ["Show HUD"] = "HUD anzeigen",
+    ["Loot and best use"] = "Beute und beste Verwendung", ["Best farms per hour"] = "Beste Farms pro Stunde",
+    ["Recent sessions"] = "Letzte Sitzungen", ["Farm session started."] = "Farm-Sitzung gestartet.",
+    ["A farm session is already running."] = "Eine Farm-Sitzung läuft bereits.",
+    ["No farm session is running."] = "Keine Farm-Sitzung aktiv.",
+    ["Bag reading is not available on this client."] = "Taschen lesen wird von diesem Client nicht unterstützt.",
+    ["Farm sessions: start [name], stop, hud"] = "Farm-Sitzungen: start [Name], stop, hud",
     ["Recipe"] = "Rezept", ["Crafter"] = "Hersteller", ["Cost"] = "Kosten", ["AH"] = "AH", ["NPC"] = "NPC",
     ["Profit"] = "Gewinn", ["ROI"] = "ROI", ["vs mats"] = "ggü. Mats", ["Item"] = "Gegenstand", ["Qty"] = "Anz.",
     ["Each"] = "Stück", ["Route"] = "Weg", ["Total"] = "Summe", ["Where"] = "Wo",

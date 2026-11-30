@@ -30,6 +30,7 @@ Domain\CraftEngine.lua
 Domain\RecipeStore.lua
 Domain\Inventory.lua
 Domain\Wealth.lua
+Domain\Farm.lua
 Domain\ScanNormalizer.lua
 Domain\ItemCache.lua
 Domain\VendorStrategy.lua
@@ -51,6 +52,7 @@ Adapters\Probe.lua
 Adapters\Professions.lua
 Adapters\Inventory.lua
 Adapters\Wealth.lua
+Adapters\Farm.lua
 Settings.lua
 Events.lua
 SlashCommands.lua
@@ -63,6 +65,8 @@ UI\History.lua
 UI\LedgerView.lua
 UI\Charts.lua
 UI\Overview.lua
+UI\FarmHUD.lua
+UI\FarmView.lua
 UI\CraftingView.lua
 UI\Options.lua
 UI\SettingsCategory.lua

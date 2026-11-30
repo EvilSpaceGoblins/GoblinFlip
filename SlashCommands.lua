@@ -26,6 +26,7 @@ local COMMANDS = {
             print("  /gf scan        - " .. GF.L["Start a new scan"])
             print("  /gf help        - " .. GF.L["Show this help"])
             print("  /gf settings    - " .. GF.L["Open settings panel"])
+            print("  /gf farm        - " .. GF.L["Farm sessions: start [name], stop, hud"])
             print("  /gf config      - " .. GF.L["Open the AddOns settings entry"])
             print("  /gf budget      - " .. GF.L["Reset session budget"])
             print("  /gf reset       - " .. GF.L["Reset all data (DANGEROUS)"])
@@ -46,6 +47,29 @@ local COMMANDS = {
             else GF.UI.Open("options") end
         end,
         help = GF.L["Open settings panel"],
+    },
+    farm = {
+        func = function(args)
+            local sub, rest = (args or ""):match("^(%S*)%s*(.*)$")
+            sub = sub:lower()
+            local function report(ok, reason)
+                if ok == false then GF.Util.Print(GF.App:ReasonText(reason)) end
+                return ok
+            end
+            if sub == "start" then
+                if report(GF.App:FarmStart(rest)) then GF.UI.FarmHUD.Show(); GF.Util.Print(GF.L["Farm session started."]) end
+            elseif sub == "stop" then
+                local ok, result = GF.App:FarmStop()
+                if report(ok, result) then
+                    GF.Util.Print(string.format("%s: %s / h", result.name, GF.Util.FormatMoney(result.result.perHour)))
+                end
+            elseif sub == "hud" then
+                GF.UI.FarmHUD.Toggle()
+            else
+                GF.UI.Open("farm")
+            end
+        end,
+        help = GF.L["Farm sessions: start [name], stop, hud"],
     },
     config = {
         func = function()

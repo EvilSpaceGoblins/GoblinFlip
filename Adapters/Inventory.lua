@@ -80,6 +80,9 @@ local function mailCounts()
     return counts
 end
 
+--- Counts of everything in this character's bags right now.
+function Inv.BagCounts() return scanBags(bagList()) end
+
 function Inv.Scan(source)
     if not GF.CharDB then return end
     local counts
