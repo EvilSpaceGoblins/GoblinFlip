@@ -37,6 +37,11 @@ function Tab.CreateButton()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     Tab.button = b
+    -- The frame's own show and hide are the most reliable open and close signals.
+    if AuctionHouseFrame.HookScript then
+        AuctionHouseFrame:HookScript("OnShow", function() GF.App.ahOpen = true; GF.UI.Notify("ah_state") end)
+        AuctionHouseFrame:HookScript("OnHide", function() GF.App.ahOpen = false; GF.UI.Notify("ah_state") end)
+    end
 end
 
 function Tab.RefreshButton(open, running)

@@ -706,15 +706,17 @@ test("optional price addons are used only when installed and never required", fu
     SlashCmdList.GOBLINFLIP("pricecheck 7")
     SlashCmdList.GOBLINFLIP("pricecheck")
 end)
-test("auction house state follows the frame, and the TOC supplies the version", function()
+test("auction house state: a shown frame proves open, close events and hooks close it", function()
     local app = GF.App
     local saved = {_G.AuctionHouseFrame, app.ahOpen}
     app.ahOpen = false
     _G.AuctionHouseFrame = {IsShown = function() return true end}
     assert(app:IsAuctionHouseOpen(), "a shown AH frame must count as open even without events")
     _G.AuctionHouseFrame = {IsShown = function() return false end}
-    app.ahOpen = true
-    assert(not app:IsAuctionHouseOpen(), "a hidden AH frame must count as closed")
+    app.ahOpen = true      -- open event arrived before the frame is shown: must not be overwritten
+    assert(app:IsAuctionHouseOpen(), "an event-set open flag must survive a not-yet-shown frame")
+    app:HandleEvent("AUCTION_HOUSE_CLOSED")
+    assert(not app:IsAuctionHouseOpen(), "the close event must close it")
     _G.AuctionHouseFrame, app.ahOpen = saved[1], saved[2]
     assert(GF.version:match("^%d+%.%d+%.%d+"), "version: " .. tostring(GF.version))
 end)

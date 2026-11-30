@@ -417,13 +417,13 @@ function App:OnAuctionHouseOpened()
 end
 
 function App:IsAuctionHouseOpen()
+    -- A shown AH frame is proof of "open". "Hidden" is not proof of "closed": the frame can still
+    -- be about to show when the open event arrives, so closing is left to the close events and
+    -- the OnHide hook set up in MainTab.
     local frame = _G.AuctionHouseFrame or _G.AuctionFrame
     if frame and frame.IsShown then
         local ok, shown = pcall(frame.IsShown, frame)
-        if ok then
-            self.ahOpen = shown == true
-            return self.ahOpen
-        end
+        if ok and shown == true then self.ahOpen = true end
     end
     return self.ahOpen == true
 end
