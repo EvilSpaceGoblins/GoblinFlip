@@ -540,13 +540,13 @@ function Options.SelectTab(tabId)
 end
 
 local function movePriceSource(name, delta)
-    local order = GF.Domain.PriceSource.MoveSource(GF.Settings.Get("priceSources"), name, delta)
+    local order = GF.Domain.PriceSource.MoveSource(GF.App:GetPriceOrder(), name, delta)
     GF.UI.SetSetting("priceSources", order)
     Options.RefreshPriceSources()
 end
 
 function Options.RefreshPriceSources()
-    local order = GF.Settings.Get("priceSources") or {"scan"}
+    local order = GF.App:GetPriceOrder()
     for index, row in ipairs(Options.priceSourceRows or {}) do
         local name = order[index]
         if name then

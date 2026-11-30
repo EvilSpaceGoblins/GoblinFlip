@@ -26,6 +26,7 @@ Localization.lua
 Localization_deDE.lua
 Domain\Market.lua
 Domain\PriceSource.lua
+Domain\PriceCheck.lua
 Domain\CraftEngine.lua
 Domain\RecipeStore.lua
 Domain\Inventory.lua
@@ -49,6 +50,7 @@ Adapters\NativeAuctionHouse.lua
 Adapters\DisenchantBuddy.lua
 Adapters\Mailbox.lua
 Adapters\Merchant.lua
+Adapters\PriceAddons.lua
 Adapters\Probe.lua
 Adapters\Professions.lua
 Adapters\Inventory.lua

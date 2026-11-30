@@ -672,6 +672,40 @@ test("characters page renders rows, protects the current character and links acc
     GF.CharDB = saved
     assert(ok, err)
 end)
+test("price checker flags stale, disagreeing and below-vendor data and never trusts zero", function()
+    local PC = GF.Domain.PriceCheck
+    local r = PC.Evaluate({{source = "scan", copper = 100, age = 10}, {source = "tsm", copper = 120}}, 50)
+    eq(r.price, 100); eq(r.source, "scan"); eq(r.sources, 2); eq(next(r.flags), nil)
+    r = PC.Evaluate({{source = "scan", copper = 100, age = 3 * 86400}, {source = "tsm", copper = 400}}, 150)
+    assert(r.flags.stale and r.flags.disagree and r.flags.belowVendor)
+    r = PC.Evaluate({{source = "scan", copper = 0}, {source = "tsm"}}, nil)
+    assert(r.flags.none); eq(r.price, nil)
+    local s = PC.Summarize({{itemId = 1, result = r}, {itemId = 2, spread = 4, result = {flags = {disagree = true}}},
+        {itemId = 3, spread = 9, result = {flags = {belowVendor = true}}}}, 1)
+    eq(s.total, 3); eq(s.none, 1); eq(s.priced, 2); eq(#s.worst, 1); eq(s.worst[1].itemId, 3)
+end)
+test("optional price addons are used only when installed and never required", function()
+    local PS = GF.Domain.PriceSource
+    local order = PS.EffectiveOrder({"scan"}, {auctionator = true, tsm = false})
+    eq(#order, 2); eq(order[2], "auctionator")
+    eq(#PS.EffectiveOrder({"tsm", "scan"}, {tsm = true, auctionator = true}), 3)
+    eq(#PS.EffectiveOrder({"scan"}, nil), 1)
+    local saved = {_G.Auctionator, _G.TSM_API}
+    _G.Auctionator = nil; _G.TSM_API = nil
+    local PA = GF.PriceAddons
+    eq(PA.Installed().auctionator, false); eq(PA.Auctionator(5), nil); eq(PA.TSM(5), nil)
+    _G.Auctionator = {API = {v1 = {GetAuctionPriceByItemID = function(c, id) return c == "GoblinFlip" and id * 10 or nil end,
+        GetAuctionAgeByItemID = function() return 1 end}}}
+    _G.TSM_API = {GetCustomPriceValue = function(src, item) if item == "i:7" then return 777 end end}
+    local copper, age = PA.Auctionator(5); eq(copper, 50); eq(age, 86400)
+    eq(PA.TSM(7), 777); eq(PA.TSM(8), nil)
+    local result = GF.App:CheckPrice(7)
+    eq(result.source, "auctionator")
+    local lines = GF.App:GetPriceHealthLines(); eq(#lines, 3)
+    _G.Auctionator, _G.TSM_API = saved[1], saved[2]
+    SlashCmdList.GOBLINFLIP("pricecheck 7")
+    SlashCmdList.GOBLINFLIP("pricecheck")
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

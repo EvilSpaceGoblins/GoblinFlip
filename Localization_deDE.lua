@@ -8,6 +8,10 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Own scan"] = "Eigener Scan", ["no data yet"] = "noch keine Daten", ["found"] = "gefunden",
+    ["not installed"] = "nicht installiert", ["Price data"] = "Preisdaten",
+    ["Price audit: %d items, %d priced, %d without price, %d stale, %d disagree, %d below vendor"] = "Preisprüfung: %d Gegenstände, %d mit Preis, %d ohne Preis, %d veraltet, %d widersprüchlich, %d unter Händlerpreis",
+    ["Check price sources and data quality"] = "Preisquellen und Datenqualität prüfen",
     ["Characters"] = "Charaktere", ["Name"] = "Name", ["Gold"] = "Gold", ["Items"] = "Gegenstände", ["Total"] = "Summe",
     ["Recipes"] = "Rezepte", ["Data age"] = "Datenalter", ["bags"] = "Taschen", ["bank"] = "Bank", ["mail"] = "Post",
     ["Forget"] = "Vergessen", ["Really?"] = "Wirklich?", ["Export"] = "Exportieren", ["Import"] = "Importieren",

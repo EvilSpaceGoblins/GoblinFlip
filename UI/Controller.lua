@@ -135,6 +135,8 @@ function UI.Notify(event)
             for _, item in ipairs(GF.App.health or GF.Compat.GetHealth()) do
                 lines[#lines + 1] = item.name .. ": " .. item.state .. "\n" .. item.action .. "\n"
             end
+            lines[#lines + 1] = GF.L["Price data"]
+            for _, line in ipairs(GF.App:GetPriceHealthLines()) do lines[#lines + 1] = line end
             UI.healthText:SetText(table.concat(lines, "\n"))
         end
         if event == "reset" then UI.Filters.Refresh(); UI.Options.Refresh() end

@@ -917,15 +917,90 @@ function App:SetSetting(key, value)
     return true
 end
 
-function App:GetItemPrice(itemId)
-    local order = GF.Domain.PriceSource.NormalizeOrder(settingValue("priceSources", {"scan"}))
-    local providers = {
+--- Price order in effect: the saved order plus installed optional sources at the end.
+function App:GetPriceOrder()
+    local installed = GF.PriceAddons and GF.PriceAddons.Installed() or {}
+    return GF.Domain.PriceSource.EffectiveOrder(settingValue("priceSources", {"scan"}), installed)
+end
+
+function App:PriceProviders()
+    local PA = GF.PriceAddons
+    return {
         scan = function(id, now)
             local snap = GF.Settings.db and GF.Settings.db.priceSnapshot
             return GF.Domain.PriceSource.GetScanPrice(snap, self.identity and self.identity.key, id, now)
         end,
+        auctionator = PA and PA.Auctionator,
+        tsm = PA and PA.TSM,
     }
-    return GF.Domain.PriceSource.GetPrice(itemId, order, providers, nowOf())
+end
+
+function App:GetItemPrice(itemId)
+    return GF.Domain.PriceSource.GetPrice(itemId, self:GetPriceOrder(), self:PriceProviders(), nowOf())
+end
+
+--- Readings of every source in order, for the price checker.
+function App:GetPriceReadings(itemId)
+    local readings, providers, now = {}, self:PriceProviders(), nowOf()
+    for _, name in ipairs(self:GetPriceOrder()) do
+        local fn = providers[name]
+        local copper, age = nil, nil
+        if fn then copper, age = fn(itemId, now) end
+        readings[#readings + 1] = {source = name, copper = copper, age = age}
+    end
+    return readings
+end
+
+function App:CheckPrice(itemId)
+    local vendor = self:GetVendorSell(itemId)
+    local readings = self:GetPriceReadings(itemId)
+    local result = GF.Domain.PriceCheck.Evaluate(readings, vendor)
+    local lo, hi
+    for _, r in ipairs(readings) do
+        if r.copper then lo = math.min(lo or r.copper, r.copper); hi = math.max(hi or r.copper, r.copper) end
+    end
+    return result, readings, vendor, (lo and hi / lo) or 0
+end
+
+--- Checks every item the crafting and inventory data touches. Returns the summary.
+function App:AuditPrices()
+    local ctx = self:GetCraftContext()
+    local ids = {}
+    for _, recipe in pairs(ctx.recipes) do
+        ids[recipe.outputItemId] = true
+        for _, reagent in ipairs(recipe.reagents) do ids[reagent.itemId] = true end
+    end
+    for itemId in pairs(ctx.totals) do ids[itemId] = true end
+    local entries = {}
+    for itemId in pairs(ids) do
+        local result, _, _, spread = self:CheckPrice(itemId)
+        entries[#entries + 1] = {itemId = itemId, result = result, spread = spread}
+    end
+    return GF.Domain.PriceCheck.Summarize(entries, 5)
+end
+
+--- Lines for the Health page: which sources are active and what the price audit found.
+function App:GetPriceHealthLines()
+    local installed = GF.PriceAddons and GF.PriceAddons.Installed() or {}
+    local snap = GF.Settings.db and GF.Settings.db.priceSnapshot
+    local scan = snap and snap.items and next(snap.items) and
+        string.format("%s: %d items, %d min old", GF.L["Own scan"], self:CountSnapshot(snap),
+            math.floor(math.max(0, nowOf() - (snap.observedAt or 0)) / 60))
+        or (GF.L["Own scan"] .. ": " .. GF.L["no data yet"])
+    local s = self:AuditPrices()
+    return {
+        scan,
+        string.format("Auctionator: %s   TSM: %s", installed.auctionator and GF.L["found"] or GF.L["not installed"],
+            installed.tsm and GF.L["found"] or GF.L["not installed"]),
+        string.format(GF.L["Price audit: %d items, %d priced, %d without price, %d stale, %d disagree, %d below vendor"],
+            s.total, s.priced, s.none, s.stale, s.disagree, s.belowVendor),
+    }
+end
+
+function App:CountSnapshot(snap)
+    local n = 0
+    for _ in pairs(snap.items) do n = n + 1 end
+    return n
 end
 
 --- Vendor sell price from the client, or nil. A zero or missing price is never returned.

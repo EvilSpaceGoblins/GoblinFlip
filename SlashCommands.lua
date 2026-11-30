@@ -33,6 +33,7 @@ local COMMANDS = {
             print("  /gf standalone  - " .. GF.L["Toggle standalone window"])
             print("  /gf diagnostics - " .. GF.L["Print diagnostics"])
             print("  /gf probe [itemId] - " .. GF.L["Probe this client's APIs"])
+            print("  /gf pricecheck [itemId] - " .. GF.L["Check price sources and data quality"])
             print("  /gf price <itemId> - " .. GF.L["Show the price for an item ID"])
         end,
         help = GF.L["Show help"],
@@ -146,6 +147,35 @@ local COMMANDS = {
             if GF.Probe then GF.Probe.Print(GF.Probe.Run(tonumber(args))) end
         end,
         help = GF.L["Probe this client's APIs"],
+    },
+    pricecheck = {
+        func = function(args)
+            local PC = GF.Domain.PriceCheck
+            local itemId = tonumber(args)
+            local function money(c) return c and GF.Util.FormatMoney(c) or "-" end
+            if itemId then
+                local result, readings, vendor = GF.App:CheckPrice(itemId)
+                for _, r in ipairs(readings) do
+                    GF.Util.Print(string.format("  %s: %s%s", r.source, money(r.copper),
+                        r.age and string.format(" (%d min old)", math.floor(r.age / 60)) or ""))
+                end
+                GF.Util.Print(string.format("  vendor: %s", money(vendor)))
+                local flags = {}
+                for flag in pairs(result.flags) do flags[#flags + 1] = flag end
+                table.sort(flags)
+                GF.Util.Print(string.format("%d: %s via %s%s", itemId, money(result.price), tostring(result.source),
+                    #flags > 0 and (" [" .. table.concat(flags, ", ") .. "]") or " [ok]"))
+                return
+            end
+            for _, line in ipairs(GF.App:GetPriceHealthLines()) do GF.Util.Print(line) end
+            for _, e in ipairs(GF.App:AuditPrices().worst) do
+                local flags = {}
+                for flag in pairs(e.result.flags) do flags[#flags + 1] = flag end
+                table.sort(flags)
+                GF.Util.Print(string.format("  check %d: %s [%s]", e.itemId, money(e.result.price), table.concat(flags, ", ")))
+            end
+        end,
+        help = GF.L["Check price sources and data quality"],
     },
     price = {
         func = function(args)
