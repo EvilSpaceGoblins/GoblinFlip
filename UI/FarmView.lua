@@ -29,13 +29,17 @@ function View.Format(status, history)
             t.loot[i] = string.format("%s x%d   %s   %s", itemName(r.itemId), r.qty, use,
                 r.bestValue and money(r.bestValue) or "-")
         end
+        if #t.loot == 0 then t.loot[1] = GF.UI.Theme.Paint("muted", GF.L["No loot yet."]) end
     else
         t.summary = GF.L["No farm session is running."]
+        t.loot[1] = GF.UI.Theme.Paint("muted", GF.L["Start a farm session to see its loot here."])
     end
     for i, g in ipairs(history.ranking) do
         if i > View.maxRank then break end
         t.rank[i] = string.format("%d. %s   %s / h   (%d x, %s)", i, g.name, money(g.perHour), g.runs, hours(g.seconds))
     end
+    if #t.rank == 0 then t.rank[1] = GF.UI.Theme.Paint("muted", GF.L["Finish a session to rank your farms."]) end
+    if #history.recent == 0 then t.recent[1] = GF.UI.Theme.Paint("muted", GF.L["No sessions saved yet."]) end
     for i, s in ipairs(history.recent) do
         t.recent[i] = string.format("%s   %s   %s", s.name, hours(s.result.seconds), money(s.result.total))
     end
@@ -54,17 +58,7 @@ local function lines(parent, count, y)
     return out
 end
 
-local function panel(parent, x, y, w, h, title)
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(w, h)
-    f:SetPoint("TOPLEFT", x, y)
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.08, 0.08, 0.10, 0.75)
-    local label = W.CreateFontString(f, title, "GameFontNormalSmall")
-    label:SetPoint("TOPLEFT", 8, -6)
-    return f
-end
+local panel = GF.UI.Theme.Card
 
 function View.Refresh()
     if not View.frame then return end

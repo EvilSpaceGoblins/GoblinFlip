@@ -18,30 +18,15 @@ local function itemName(itemId)
     return "#" .. tostring(itemId)
 end
 
-local function card(parent, x, y, w, h, title)
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(w, h)
-    f:SetPoint("TOPLEFT", x, y)
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.08, 0.08, 0.10, 0.75)
-    f.title = W.CreateFontString(f, title, "GameFontNormalSmall")
-    f.title:SetPoint("TOPLEFT", 8, -6)
-    f.body = W.CreateFontString(f, "", "GameFontHighlight")
-    f.body:SetPoint("TOPLEFT", 8, -24)
-    f.body:SetPoint("BOTTOMRIGHT", -8, 6)
-    f.body:SetJustifyH("LEFT")
-    f.body:SetJustifyV("TOP")
-    return f
-end
+local card = GF.UI.Theme.Card
 
 --- Text for each card from plain overview data; separate so tests need no client.
 function Overview.Format(o)
     local t, s = {}, o.summary
     local last = o.series[#o.series]
     t.wealth = last and money(last.total) or GF.L["No history yet. It builds up as you log in."]
-    t.change = s.days > 0 and money(s.sum) or "-"
-    t.average = s.days > 0 and (money(s.average) .. " / " .. GF.L["day"]) or "-"
+    t.change = s.days > 0 and GF.UI.Theme.Paint(s.sum >= 0 and "good" or "bad", money(s.sum)) or "-"
+    t.average = s.days > 0 and (GF.UI.Theme.Paint(s.average >= 0 and "good" or "bad", money(s.average)) .. " / " .. GF.L["day"]) or "-"
     t.sell = money(o.sellValue)
     local lines = {}
     for i, c in ipairs(o.characters) do

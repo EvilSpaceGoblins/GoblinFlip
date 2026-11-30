@@ -8,6 +8,9 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Start a farm session to see its loot here."] = "Farm-Sitzung starten, um die Beute hier zu sehen.",
+    ["Finish a session to rank your farms."] = "Sitzung beenden, um deine Farms zu ranken.",
+    ["No sessions saved yet."] = "Noch keine Sitzungen gespeichert.",
     ["Own scan"] = "Eigener Scan", ["no data yet"] = "noch keine Daten", ["found"] = "gefunden",
     ["not installed"] = "nicht installiert", ["Price data"] = "Preisdaten",
     ["Price audit: %d items, %d priced, %d without price, %d stale, %d disagree, %d below vendor"] = "Preisprüfung: %d Gegenstände, %d mit Preis, %d ohne Preis, %d veraltet, %d widersprüchlich, %d unter Händlerpreis",
