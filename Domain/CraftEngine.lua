@@ -154,6 +154,7 @@ function CE.EvaluateRecipe(recipeId, ctx)
     end
 
     row.complete = complete
+    row.outputItemId = recipe.outputItemId
     if complete then
         row.cost = cost
         if row.value then
@@ -172,4 +173,28 @@ function CE.EvaluateRecipe(recipeId, ctx)
         end
     end
     return row
+end
+
+--- Filtered and sorted copy of rows. opts: sortKey, desc (default true), hideIncomplete,
+--- crafter (exact key), minProfit. Rows missing the sort value go last either way.
+function CE.Arrange(rows, opts)
+    opts = opts or {}
+    local out = {}
+    for _, row in ipairs(rows) do
+        local keep = not (opts.hideIncomplete and not row.complete)
+            and not (opts.crafter and row.crafter ~= opts.crafter)
+            and not (opts.minProfit and (row.profit == nil or row.profit < opts.minProfit))
+        if keep then out[#out + 1] = row end
+    end
+    local key, desc = opts.sortKey or "profit", opts.desc ~= false
+    table.sort(out, function(a, b)
+        local x, y = a[key], b[key]
+        if (x == nil) ~= (y == nil) then return x ~= nil end
+        if x ~= nil and x ~= y then
+            if desc then return x > y end
+            return x < y
+        end
+        return (a.name or "") < (b.name or "")
+    end)
+    return out
 end

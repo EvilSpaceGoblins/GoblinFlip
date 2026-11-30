@@ -8,6 +8,10 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Recipe"] = "Rezept", ["Crafter"] = "Hersteller", ["Cost"] = "Kosten", ["AH"] = "AH", ["NPC"] = "NPC",
+    ["Profit"] = "Gewinn", ["ROI"] = "ROI", ["vs mats"] = "ggü. Mats", ["Item"] = "Gegenstand", ["Qty"] = "Anz.",
+    ["Each"] = "Stück", ["Route"] = "Weg", ["Total"] = "Summe", ["Where"] = "Wo",
+    ["All characters"] = "Alle Charaktere", ["Hide incomplete"] = "Unvollständige ausblenden",
     ["Overview"] = "Übersicht",
     ["Wealth"] = "Vermögen",
     ["Change in range"] = "Veränderung im Zeitraum",

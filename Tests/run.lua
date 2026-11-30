@@ -557,6 +557,21 @@ test("overview data, text and the AddOns settings entry", function()
     assert(ok, err)
     assert(GF.UI.SettingsCategory.panel, "settings panel missing")
 end)
+test("craft rows filter by crafter and completeness and sort with missing values last", function()
+    local CE = GF.Domain.CraftEngine
+    local rows = {
+        {name = "b", profit = 10, complete = true, crafter = "R/A"},
+        {name = "a", profit = 10, complete = true, crafter = "R/B"},
+        {name = "c", profit = 50, complete = true, crafter = "R/A"},
+        {name = "d", complete = false, crafter = "R/A"},
+    }
+    local out = CE.Arrange(rows, {})
+    eq(out[1].name, "c"); eq(out[2].name, "a"); eq(out[4].name, "d")
+    eq(CE.Arrange(rows, {hideIncomplete = true})[4], nil)
+    eq(#CE.Arrange(rows, {crafter = "R/A"}), 3)
+    local asc = CE.Arrange(rows, {desc = false})
+    eq(asc[1].name, "a"); eq(asc[4].name, "d")
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot
@@ -593,7 +608,7 @@ test("crafting page lists stored recipes, keeps selection, and shows the shoppin
         V.Refresh()
         assert(not V.empty:IsShown())
         assert(V.rowButtons[1]:IsShown())
-        assert(V.rowButtons[1]:GetText():find("Test", 1, true), "row text missing the recipe name")
+        assert(V.rowButtons[1].cells[1]:GetText():find("Test", 1, true), "row text missing the recipe name")
         V.rowButtons[1]:Click()
         eq(V.selectedRecipeId, 1)
         assert(V.shoppingButtons[1]:IsShown(), "shopping row missing")
