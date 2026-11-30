@@ -8,6 +8,9 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["No saved scans yet. Every scan is kept here."] = "Noch keine gespeicherten Scans. Jeder Scan wird hier aufbewahrt.",
+    ["Best in this scan"] = "Das Beste in diesem Scan", ["Open as read-only"] = "Nur lesend öffnen", ["partial"] = "teilweise",
+    ["Select a scan"] = "Scan wählen",
     ["Transactions"] = "Transaktionen", ["Confirmed cost"] = "Bestätigte Kosten", ["Realized profit"] = "Realisierter Gewinn",
     ["Uncertain"] = "Unklar", ["Mail / merchant observations: %d / %d"] = "Post- / Händler-Beobachtungen: %d / %d",
     ["manual entry"] = "manueller Eintrag", ["Bought"] = "Gekauft", ["Received"] = "Erhalten", ["Cost of sold items"] = "Kosten verkaufter Ware",
