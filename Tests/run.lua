@@ -664,7 +664,14 @@ test("characters page renders rows, protects the current character and links acc
         ["R/Old"] = {wealth = {{day = 1, gold = 9, items = 0}}}}}
     local ok, err = pcall(function()
         V.Refresh()
-        assert(V.lines[1]:IsShown() and V.lines[2]:IsShown() and not V.lines[3]:IsShown())
+        assert(V.rowButtons[1]:IsShown() and V.rowButtons[2]:IsShown() and not V.rowButtons[3]:IsShown())
+        V.Select("R/Old")
+        assert(V.detail.title:GetText():find("Old", 1, true), "the detail pane follows the selection")
+        assert(V.detail.forget.enabled ~= false, "another character can be forgotten")
+        V.Select(GF.Settings.GetCharacterKey())
+        eq(V.detail.forget.enabled, false)                       -- the current character is protected
+        local top = V.TopItems({inventory = {bags = {counts = {[5] = 2, [6] = 9}}}}, 1)
+        eq(#top, 1); eq(top[1].itemId, 6)
         local forgot, reason = app:ForgetCharacter(GF.Settings.GetCharacterKey())
         eq(forgot, false); eq(reason, "own_character")
         assert(app:ForgetCharacter("R/Old"))

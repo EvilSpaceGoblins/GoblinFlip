@@ -8,6 +8,10 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Select a character"] = "Charakter wählen", ["linked from another account"] = "aus anderem Account", ["Last seen"] = "Zuletzt gesehen",
+    ["Gold history, 30 days"] = "Goldverlauf, 30 Tage", ["Most valuable items"] = "Wertvollste Gegenstände",
+    ["Nothing recorded yet. Open your bank and mailbox once."] = "Noch nichts erfasst. Bank und Briefkasten einmal öffnen.",
+    ["Account link"] = "Account-Link", ["Copy the text into the other account, or paste text from it here."] = "Text in den anderen Account kopieren oder von dort hier einfügen.",
     ["running"] = "läuft", ["Sessions"] = "Sitzungen", ["Ranking"] = "Rangliste", ["Best use"] = "Beste Verwendung",
     ["Per hour"] = "Pro Stunde", ["Duration"] = "Dauer", ["Runs"] = "Läufe", ["Select a session"] = "Sitzung wählen",
     ["This page could not be built."] = "Diese Seite konnte nicht aufgebaut werden.",
