@@ -49,3 +49,78 @@ function Charts.Draw(frame, values)
     end
     for i = #rects + 1, #frame.bars do frame.bars[i]:Hide() end
 end
+
+--- Calendar heatmap cells for the last `weeks` weeks ending at endDay (whole days since the
+--- epoch). deltas = {[day] = change}. Columns are weeks, rows Monday (0) to Sunday (6); the first
+--- column starts on a Monday. level is -3..3 by size relative to the largest change shown, 0 for
+--- no change, nil for a day without data.
+function Charts.Heatmap(deltas, endDay, weeks)
+    local endRow = (endDay + 3) % 7              -- day 0 (1970-01-01) was a Thursday
+    local firstDay = endDay - endRow - (weeks - 1) * 7
+    local maxAbs = 0
+    for day = firstDay, endDay do
+        local d = deltas[day]
+        if d and math.abs(d) > maxAbs then maxAbs = math.abs(d) end
+    end
+    local cells = {}
+    for day = firstDay, endDay do
+        local i = day - firstDay
+        local d = deltas[day]
+        local level
+        if d ~= nil then
+            level = (d == 0 or maxAbs == 0) and 0 or math.ceil(3 * math.abs(d) / maxAbs)
+            if d < 0 then level = -level end
+        end
+        cells[#cells + 1] = {col = math.floor(i / 7), row = i % 7, day = day, delta = d, level = level}
+    end
+    return cells
+end
+
+--- Widths of horizontal bars scaled to the largest value; every bar with a value is >= 1 wide.
+function Charts.HBars(values, maxWidth)
+    local hi = 0
+    for _, v in ipairs(values) do if v > hi then hi = v end end
+    local out = {}
+    for i, v in ipairs(values) do
+        out[i] = (hi > 0 and v > 0) and math.max(1, math.floor(v / hi * maxWidth)) or 0
+    end
+    return out
+end
+
+local HEAT = {
+    [-3] = {0.80, 0.25, 0.22}, [-2] = {0.62, 0.22, 0.22}, [-1] = {0.42, 0.20, 0.22},
+    [0] = {0.20, 0.21, 0.25},
+    [1] = {0.20, 0.42, 0.26}, [2] = {0.26, 0.60, 0.33}, [3] = {0.36, 0.80, 0.42},
+}
+local CELL, GAP = 14, 2
+
+--- Draws heatmap cells into a frame (one small frame each, so hovering shows the day).
+function Charts.DrawHeatmap(frame, cells, formatMoney)
+    frame.cells = frame.cells or {}
+    for i, cell in ipairs(cells) do
+        local f = frame.cells[i]
+        if not f then
+            f = CreateFrame("Frame", nil, frame)
+            f:SetSize(CELL, CELL)
+            f.tex = f:CreateTexture(nil, "ARTWORK")
+            f.tex:SetAllPoints()
+            f:EnableMouse(true)
+            f:SetScript("OnEnter", function(self)
+                if not self.info or not _G.GameTooltip then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(_G.date and date("%Y-%m-%d", self.info.day * 86400) or tostring(self.info.day))
+                GameTooltip:AddLine(self.info.delta and formatMoney(self.info.delta) or "-")
+                GameTooltip:Show()
+            end)
+            f:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)
+            frame.cells[i] = f
+        end
+        f.info = cell
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", frame, "TOPLEFT", cell.col * (CELL + GAP), -cell.row * (CELL + GAP))
+        local c = cell.level and HEAT[cell.level] or {0.11, 0.12, 0.15}
+        f.tex:SetColorTexture(c[1], c[2], c[3], 1)
+        f:Show()
+    end
+    for i = #cells + 1, #frame.cells do frame.cells[i]:Hide() end
+end

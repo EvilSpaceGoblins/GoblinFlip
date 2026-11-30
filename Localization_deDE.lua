@@ -8,6 +8,9 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Net income"] = "Nettoeinkommen", ["today"] = "heute", ["Daily net income, 13 weeks"] = "Tägliches Nettoeinkommen, 13 Wochen",
+    ["Nothing to sell yet. Open your bank and mailbox once."] = "Noch nichts zu verkaufen. Bank und Briefkasten einmal öffnen.",
+    ["Log in on each character once."] = "Einmal mit jedem Charakter einloggen.",
     ["Auction house open"] = "Auktionshaus offen", ["Auction house closed"] = "Auktionshaus zu",
     ["No opportunities yet. Open the auction house and press Scan."] = "Noch keine Gelegenheiten. Auktionshaus öffnen und Scan drücken.",
     ["The last scan found nothing that meets your filters."] = "Der letzte Scan fand nichts, das deine Filter erfüllt.",

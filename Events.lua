@@ -1189,6 +1189,12 @@ function App:GetOverview(days)
         bestCraft = crafts[1] and crafts[1].profit and crafts[1] or nil,
         lastScanAt = self.lastScanAt,
         now = now,
+        heat = (function()
+            local map = {}
+            for _, d in ipairs(GF.Domain.Wealth.Deltas(GF.Domain.Wealth.Series(db, 91, now))) do map[d.day] = d.delta end
+            return map
+        end)(),
+        heatEnd = GF.Domain.Wealth.DayOf(now),
     }
 end
 

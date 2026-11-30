@@ -780,6 +780,38 @@ test("every page has a content frame with anchors, or WoW would draw nothing", f
         assert(anchored, "page '" .. id .. "' has no anchored content frame")
     end
 end)
+test("heatmap layout aligns weekdays and scales levels; bars scale to the largest", function()
+    local C = GF.UI.Charts
+    local cells = C.Heatmap({[3] = 100, [2] = -50, [1] = 0, [-5] = 20}, 3, 2)   -- day 3 is a Sunday
+    eq(#cells, 14)
+    local last = cells[#cells]
+    eq(last.day, 3); eq(last.col, 1); eq(last.row, 6); eq(last.level, 3)
+    eq(cells[1].row, 0); eq(cells[1].col, 0)                                   -- first column starts on a Monday
+    local byDay = {}
+    for _, c in ipairs(cells) do byDay[c.day] = c end
+    eq(byDay[2].level, -2); eq(byDay[1].level, 0); eq(byDay[-5].level, 1); eq(byDay[0].level, nil)
+    local w = C.HBars({50, 100, 0}, 110)
+    eq(w[2], 110); eq(w[1], 55); eq(w[3], 0)
+    eq(C.HBars({0, 0}, 10)[1], 0)
+end)
+test("overview cards, chips and heatmap cells are anchored and sized", function()
+    local O = GF.UI.Overview
+    GF.UI.SelectPage("overview")
+    O.Refresh()
+    local anchored, cards = 0, 0
+    for _, frame in ipairs(mock.frames) do
+        if frame.parent == O.frame then
+            cards = cards + 1
+            assert(frame.point, "overview card without an anchor")
+            assert(frame.width > 0 and frame.height > 0, "overview card without a size")
+            anchored = anchored + 1
+        end
+    end
+    assert(cards >= 6, "expected the overview cards, got " .. cards)
+    assert(O.heat.cells and #O.heat.cells >= 85 and #O.heat.cells <= 91, "13 weeks of heatmap cells expected")
+    for _, cell in ipairs(O.heat.cells) do assert(cell.point and cell.width > 0, "heatmap cell without anchor or size") end
+    for _, chip in ipairs(O.chips) do assert(chip.point and chip.width > 0) end
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot
