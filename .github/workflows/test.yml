@@ -7,8 +7,14 @@ jobs:
       matrix:
         lua: ['5.1', '5.4']
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y lua${{ matrix.lua }}
+      - uses: actions/checkout@v5
+      - name: Install Lua ${{ matrix.lua }} (retries on mirror errors)
+        run: |
+          for attempt in 1 2 3 4; do
+            if sudo apt-get update && sudo apt-get install -y --fix-missing -o Acquire::Retries=5 lua${{ matrix.lua }}; then break; fi
+            echo "apt attempt ${attempt} failed, retrying"; sleep 15
+          done
+          command -v luac${{ matrix.lua }}
       - name: Parse Lua files
         run: find . -name '*.lua' -exec luac${{ matrix.lua }} -p {} \;
       - run: lua${{ matrix.lua }} Tests/run.lua
