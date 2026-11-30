@@ -8,6 +8,12 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["All recipes"] = "Alle Rezepte", ["Profitable"] = "Profitabel", ["What I can sell"] = "Was ich verkaufen kann",
+    ["use from"] = "nutze aus", ["send from"] = "sende von", ["BUY"] = "KAUF", ["sells via"] = "verkauft über",
+    ["AH value"] = "AH-Wert", ["NPC value"] = "NPC-Wert", ["vs selling mats"] = "ggü. Mats verkaufen",
+    ["Reagents"] = "Reagenzien", ["Where it is"] = "Wo es liegt", ["Select an item"] = "Gegenstand wählen",
+    ["Select a recipe"] = "Rezept wählen", ["Numbers"] = "Zahlen", ["Sort"] = "Sortierung", ["each"] = "Stück",
+    ["cost"] = "Kosten", ["Name"] = "Name",
     ["Flip. Craft. Farm. Every copper counts."] = "Flippen. Herstellen. Farmen. Jedes Kupfer zählt.",
     ["Version"] = "Version",
     ["Net income"] = "Nettoeinkommen", ["today"] = "heute", ["Daily net income, 13 weeks"] = "Tägliches Nettoeinkommen, 13 Wochen",

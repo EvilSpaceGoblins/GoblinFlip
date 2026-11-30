@@ -812,6 +812,44 @@ test("overview cards, chips and heatmap cells are anchored and sized", function(
     for _, cell in ipairs(O.heat.cells) do assert(cell.point and cell.width > 0, "heatmap cell without anchor or size") end
     for _, chip in ipairs(O.chips) do assert(chip.point and chip.width > 0) end
 end)
+test("crafting page: search, sell mode, selection and detail pane", function()
+    local V, app = GF.UI.CraftingView, GF.App
+    local saved = {app.identity, GF.CharDB, GF.Settings.db.priceSnapshot, _G.C_Item}
+    local ok, err = pcall(function()
+        app.identity = {key = "m"}
+        GF.Settings.db.priceSnapshot = {marketKey = "m", observedAt = 100, items = {[20] = 100, [10] = 1000}}
+        local key = GF.Settings.GetCharacterKey()
+        GF.CharDB = {characters = {[key] = {recipes = {
+            [1] = {name = "Alpha", outputItemId = 10, outputQty = 2, reagents = {{itemId = 20, count = 3}}},
+            [2] = {name = "Beta", outputItemId = 10, outputQty = 1, reagents = {{itemId = 20, count = 1}}},
+        }, inventory = {bags = {counts = {[20] = 2}, at = 1}}}}}
+        _G.C_Item = {GetItemInfo = function() return nil end}
+        V.mode, V.search, V.crafter, V.hideIncomplete = "recipes", nil, nil, false
+        V.Refresh()
+        assert(V.rowButtons[1]:IsShown() and V.rowButtons[2]:IsShown() and not V.rowButtons[3]:IsShown())
+        V.search = "alp"; V.Refresh()
+        assert(V.rowButtons[1]:IsShown() and not V.rowButtons[2]:IsShown(), "search should keep only Alpha")
+        assert(V.rowButtons[1].cells[1]:GetText():find("Alpha", 1, true))
+        V.rowButtons[1]:Click()
+        eq(V.selectedRecipeId, 1)
+        assert(V.detail.title:GetText():find("Alpha", 1, true), "detail title")
+        assert(V.shoppingButtons[1]:IsShown(), "reagent row missing")
+        assert(V.rowButtons[1].selectedTex:IsShown(), "selected mark missing")
+        V.search = nil
+        V.SetMode("sell")
+        assert(V.rowButtons[1]:IsShown(), "owned item should be listed in sell mode")
+        V.rowButtons[1]:Click()
+        eq(V.selectedItemId, 20)
+        assert(V.shoppingButtons[1]:IsShown(), "where-it-is row missing")
+        V.SetMode("recipes")
+        V.CycleSort(); V.CycleSort()
+        eq(V.sortKey, "cost")
+    end)
+    app.identity, GF.CharDB, GF.Settings.db.priceSnapshot, _G.C_Item = saved[1], saved[2], saved[3], saved[4]
+    V.mode, V.search, V.selectedRecipeId, V.selectedItemId = "recipes", nil, nil, nil
+    V.sortKey, V.desc = "profit", true
+    assert(ok, err)
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

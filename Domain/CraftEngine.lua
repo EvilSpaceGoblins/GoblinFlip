@@ -176,7 +176,7 @@ function CE.EvaluateRecipe(recipeId, ctx)
 end
 
 --- Filtered and sorted copy of rows. opts: sortKey, desc (default true), hideIncomplete,
---- crafter (exact key), minProfit. Rows missing the sort value go last either way.
+--- crafter (exact key), minProfit, search (plain text in the name). Rows missing the sort value go last either way.
 function CE.Arrange(rows, opts)
     opts = opts or {}
     local out = {}
@@ -184,6 +184,7 @@ function CE.Arrange(rows, opts)
         local keep = not (opts.hideIncomplete and not row.complete)
             and not (opts.crafter and row.crafter ~= opts.crafter)
             and not (opts.minProfit and (row.profit == nil or row.profit < opts.minProfit))
+            and not (opts.search and opts.search ~= "" and not (row.name or ""):lower():find(opts.search:lower(), 1, true))
         if keep then out[#out + 1] = row end
     end
     local key, desc = opts.sortKey or "profit", opts.desc ~= false
