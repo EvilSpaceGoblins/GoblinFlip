@@ -1,5 +1,5 @@
 -- Deliberately non-fluent widget methods: invalid SetPoint chains must fail.
-local M = {frames = {}, messages = {}, now = 1000, money = 1000000}
+local M = {frames = {}, fonts = {}, messages = {}, now = 1000, money = 1000000}
 local methods = {}
 local function object(kind, name, parent)
     local o = {kind = kind, name = name, parent = parent, shown = true, scripts = {}, events = {}, width = 800, height = 500}
@@ -50,7 +50,7 @@ function methods:SetShown(value) if value then self:Show() else self:Hide() end 
 function methods:IsShown() return self.shown end
 function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
 function methods:CreateTexture() return object("Texture", nil, self) end
-function methods:CreateFontString() return object("FontString", nil, self) end
+function methods:CreateFontString() local fs = object("FontString", nil, self); M.fonts[#M.fonts + 1] = fs; return fs end
 function methods:GetFontString() self.font = self.font or object("FontString", nil, self); return self.font end
 function methods:SetChecked(value) self.checked = value == true end
 function methods:GetChecked() return self.checked end

@@ -1007,6 +1007,47 @@ test("gold flow is booked to categories and summarised", function()
     eq(GF.CharDB.characters[GF.Settings.GetCharacterKey()].flow[day].vendor.income, 70)
     GF.CharDB, T.lastMoney, T.ctx = saved[1], saved[2], saved[3]
 end)
+test("every tab shows its data once there is data (set GF_DUMP=1 to print what each tab shows)", function()
+    local app, UI = GF.App, GF.UI
+    local key, now = GF.Settings.GetCharacterKey(), app:Now()
+    local saved = {GF.CharDB, app.identity, GF.Settings.db.priceSnapshot, _G.C_Item, app.lastScanAt}
+    GF.CharDB = {characters = {}}
+    local D = 86400
+    local ok, err = pcall(function()
+        app.identity = {key = "m"}
+        GF.Settings.db.priceSnapshot = {marketKey = "m", observedAt = now, items = {[20] = 100, [10] = 1000}}
+        _G.C_Item = {GetItemInfo = function() return nil end}
+        for i = 0, 6 do
+            GF.Domain.Wealth.Record(GF.CharDB, key, {gold = 100000 + i * 5000, items = 2000}, now - (6 - i) * D)
+            GF.Domain.Wealth.Record(GF.CharDB, "R/Alt", {gold = 50000 - i * 300, items = 0}, now - (6 - i) * D)
+            GF.Domain.Flow.Add(GF.CharDB, key, GF.Domain.Wealth.DayOf(now - (6 - i) * D), "vendor", 5000)
+            GF.Domain.Flow.Add(GF.CharDB, key, GF.Domain.Wealth.DayOf(now - (6 - i) * D), "repairs", -1200)
+        end
+        GF.Domain.Inventory.Set(GF.CharDB, key, "bags", {[20] = 9}, now)
+        GF.Domain.RecipeStore.Save(GF.CharDB, key, {[1] = {name = "Test Potion", outputItemId = 10, outputQty = 1,
+            reagents = {{itemId = 20, count = 3}}}}, now)
+        app.lastScanAt = now - 300
+        app:FarmStart("Dump farm"); app:FarmStop()
+        local expectations = {overview = 8, crafting = 4, farm = 4, characters = 6, ledger = 1, history = 1,
+            trade = 2, options = 10, health = 1}
+        for page, minimum in pairs(expectations) do
+            UI.SelectPage(page)
+            if page == "overview" then UI.Overview.Refresh() elseif page == "crafting" then UI.CraftingView.Refresh()
+            elseif page == "farm" then UI.FarmView.Refresh() elseif page == "characters" then UI.CharactersView.Refresh() end
+            local texts = {}
+            for _, fs in ipairs(mock.fonts) do
+                local p, inPage = fs.parent, false
+                while p do if p == UI.pages[page] then inPage = true; break end; p = p.parent end
+                if inPage and fs.text and fs.text ~= "" then texts[#texts + 1] = fs.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("\n", " / ") end
+            end
+            if os.getenv("GF_DUMP") then print("== " .. page .. " (" .. #texts .. " texts)"); for _, x in ipairs(texts) do print("   " .. x) end end
+            assert(#texts >= minimum, page .. " shows only " .. #texts .. " texts, expected at least " .. minimum)
+        end
+        UI.AHPanel.Refresh()
+    end)
+    GF.CharDB, app.identity, GF.Settings.db.priceSnapshot, _G.C_Item, app.lastScanAt = saved[1], saved[2], saved[3], saved[4], saved[5]
+    assert(ok, err)
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

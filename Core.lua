@@ -12,7 +12,7 @@ GF.name = ADDON or "GoblinFlip"
 do
     local get = (_G.C_AddOns and _G.C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
     local ok, value = pcall(function() return get and get(GF.name, "Version") end)
-    GF.version = (ok and type(value) == "string" and value ~= "") and value or "0.8.0"
+    GF.version = (ok and type(value) == "string" and value ~= "") and value or "0.8.1"
 end
 
 GF.COPPER_PER_SILVER = 100
