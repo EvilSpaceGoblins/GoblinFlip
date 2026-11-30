@@ -10,6 +10,7 @@ GF.Domain.PriceSource = PS
 
 PS.KNOWN = {scan = true, auctionator = true, tsm = true}
 PS.OPTIONAL = {"auctionator", "tsm"}
+PS.OPTIONAL_SET = {auctionator = true, tsm = true}
 
 --- Keeps known source names in the given order, drops unknown names and
 --- duplicates, and falls back to {"scan"} when nothing usable remains.
@@ -27,15 +28,34 @@ function PS.NormalizeOrder(value)
     return order
 end
 
---- The saved order plus every installed optional source that is not listed, appended last.
---- Our own scan stays the base; optional sources only fill gaps unless the user moves them up.
-function PS.EffectiveOrder(saved, installed)
-    local order = PS.NormalizeOrder(saved)
+--- The order to use. `usable` marks optional sources that are installed AND proved they deliver
+--- prices (see App:ProbePriceSources); anything else is dropped, so a missing or unsuitable addon
+--- never matters. auto = true puts the usable optional sources first and our own scan after them as
+--- the per-item fallback; otherwise the saved order is kept and usable sources not listed go last.
+function PS.EffectiveOrder(saved, usable, auto)
+    local order = {}
+    for _, name in ipairs(PS.NormalizeOrder(saved)) do
+        if not PS.OPTIONAL_SET[name] or (usable and usable[name]) then order[#order + 1] = name end
+    end
     local seen = {}
     for _, name in ipairs(order) do seen[name] = true end
+    local external = {}
     for _, name in ipairs(PS.OPTIONAL) do
-        if installed and installed[name] and not seen[name] then order[#order + 1] = name end
+        if usable and usable[name] then external[#external + 1] = name end
     end
+    if auto then
+        local rest = {}
+        for _, name in ipairs(order) do if not PS.OPTIONAL_SET[name] then rest[#rest + 1] = name end end
+        if #rest == 0 then rest[1] = "scan" end
+        local out = {}
+        for _, name in ipairs(external) do out[#out + 1] = name end
+        for _, name in ipairs(rest) do out[#out + 1] = name end
+        return out
+    end
+    for _, name in ipairs(external) do
+        if not seen[name] then order[#order + 1] = name end
+    end
+    if #order == 0 then order[1] = "scan" end
     return order
 end
 

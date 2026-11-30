@@ -541,6 +541,7 @@ end
 
 local function movePriceSource(name, delta)
     local order = GF.Domain.PriceSource.MoveSource(GF.App:GetPriceOrder(), name, delta)
+    GF.UI.SetSetting("priceAuto", false)
     GF.UI.SetSetting("priceSources", order)
     Options.RefreshPriceSources()
 end

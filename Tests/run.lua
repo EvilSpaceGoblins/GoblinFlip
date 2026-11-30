@@ -690,6 +690,12 @@ test("optional price addons are used only when installed and never required", fu
     eq(#order, 2); eq(order[2], "auctionator")
     eq(#PS.EffectiveOrder({"tsm", "scan"}, {tsm = true, auctionator = true}), 3)
     eq(#PS.EffectiveOrder({"scan"}, nil), 1)
+    -- unusable sources are dropped even when the user listed them; auto puts usable ones first
+    local manual = PS.EffectiveOrder({"tsm", "scan"}, {auctionator = true})
+    eq(manual[1], "scan"); eq(manual[2], "auctionator"); eq(#manual, 2)
+    local auto = PS.EffectiveOrder({"scan"}, {tsm = true, auctionator = true}, true)
+    eq(auto[1], "auctionator"); eq(auto[2], "tsm"); eq(auto[3], "scan")
+    eq(PS.EffectiveOrder({"scan"}, {}, true)[1], "scan")
     local saved = {_G.Auctionator, _G.TSM_API}
     _G.Auctionator = nil; _G.TSM_API = nil
     local PA = GF.PriceAddons
@@ -699,8 +705,20 @@ test("optional price addons are used only when installed and never required", fu
     _G.TSM_API = {GetCustomPriceValue = function(src, item) if item == "i:7" then return 777 end end}
     local copper, age = PA.Auctionator(5); eq(copper, 50); eq(age, 86400)
     eq(PA.TSM(7), 777); eq(PA.TSM(8), nil)
+    GF.App.priceProbe = nil
+    _G.TSM_API.GetCustomPriceValue = function(_, item) return item == "i:2589" and 50 or nil end   -- prices one common material
+    local probe = GF.App:ProbePriceSources(true)
+    assert(probe.auctionator.usable and probe.auctionator.priced > 0, "Auctionator answers for items, so it is usable")
+    assert(probe.tsm.installed and probe.tsm.usable and probe.tsm.priced == 1, "TSM prices one sampled item, so it is usable")
     local result = GF.App:CheckPrice(7)
-    eq(result.source, "auctionator")
+    assert(result.source == "auctionator" or result.source == "tsm", "usable addons come before our own scan")
+    -- an installed addon that returns nothing must be ignored
+    _G.Auctionator.API.v1.GetAuctionPriceByItemID = function() return nil end
+    _G.TSM_API.GetCustomPriceValue = function() return nil end
+    local none = GF.App:ProbePriceSources(true)
+    assert(none.auctionator.installed and not none.auctionator.usable and not none.tsm.usable)
+    eq(GF.App:GetPriceOrder()[1], "scan")
+    GF.App.priceProbe = nil
     local lines = GF.App:GetPriceHealthLines(); eq(#lines, 3)
     _G.Auctionator, _G.TSM_API = saved[1], saved[2]
     SlashCmdList.GOBLINFLIP("pricecheck 7")

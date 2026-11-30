@@ -8,6 +8,7 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["used first"] = "wird zuerst genutzt", ["installed, but returns no prices; not used"] = "installiert, liefert aber keine Preise; wird nicht genutzt",
     ["Vendor"] = "Händler", ["Repairs"] = "Reparaturen", ["Mail"] = "Post", ["Quests"] = "Quests", ["Trading"] = "Handel",
     ["Loot"] = "Beute", ["Other"] = "Sonstiges", ["Income"] = "Einnahmen", ["Spending"] = "Ausgaben",
     ["Top source"] = "Größte Quelle", ["Top spending"] = "Größte Ausgabe",

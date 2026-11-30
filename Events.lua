@@ -946,9 +946,52 @@ function App:SetSetting(key, value)
 end
 
 --- Price order in effect: the saved order plus installed optional sources at the end.
+--- Does each optional price addon deliver what we need? "Installed" is not enough: the addon must
+--- answer for items we actually use. It is asked about up to 25 items from your recipes and
+--- inventory (a few common materials when there are none) and counts as usable only if it returns a
+--- real price for at least one. Result per source: {installed, sampled, priced, usable}. Cached 5 min.
+function App:ProbePriceSources(force)
+    local now = nowOf()
+    if not force and self.priceProbe and now - self.priceProbeAt < 300 then return self.priceProbe end
+    local PA = GF.PriceAddons
+    local ids, seen = {}, {}
+    local function add(id) if id and not seen[id] and #ids < 25 then seen[id] = true; ids[#ids + 1] = id end end
+    for _, entry in pairs(GF.CharDB and GF.CharDB.characters or {}) do
+        for _, recipe in pairs(entry.recipes or {}) do
+            add(recipe.outputItemId)
+            for _, reagent in ipairs(recipe.reagents or {}) do add(reagent.itemId) end
+        end
+        for _, snap in pairs(entry.inventory or {}) do for id in pairs(snap.counts or {}) do add(id) end end
+    end
+    for _, id in ipairs({2589, 2592, 2770, 2447, 765, 785, 2772}) do add(id) end   -- common materials
+    local installed = PA and PA.Installed() or {}
+    local providers = self:PriceProviders()
+    local result = {}
+    for _, name in ipairs(GF.Domain.PriceSource.OPTIONAL) do
+        local r = {installed = installed[name] == true, sampled = 0, priced = 0}
+        if r.installed and providers[name] then
+            for _, id in ipairs(ids) do
+                r.sampled = r.sampled + 1
+                local ok, copper = pcall(providers[name], id, now)
+                if ok and type(copper) == "number" and copper > 0 then r.priced = r.priced + 1 end
+            end
+        end
+        r.usable = r.installed and r.priced > 0
+        result[name] = r
+    end
+    self.priceProbe, self.priceProbeAt = result, now
+    return result
+end
+
+--- Price order in effect. Usable optional addons come first (they know the market better than a
+--- single scan); our own scan is the fallback for every item they cannot price, and the only source
+--- when no usable addon is installed. Moving a source in Settings switches off the automatic order.
 function App:GetPriceOrder()
-    local installed = GF.PriceAddons and GF.PriceAddons.Installed() or {}
-    return GF.Domain.PriceSource.EffectiveOrder(settingValue("priceSources", {"scan"}), installed)
+    local probe = self:ProbePriceSources()
+    local usable = {}
+    for name, r in pairs(probe) do usable[name] = r.usable end
+    return GF.Domain.PriceSource.EffectiveOrder(settingValue("priceSources", {"scan"}), usable,
+        settingValue("priceAuto", true) == true)
 end
 
 function App:PriceProviders()
@@ -1018,8 +1061,16 @@ function App:GetPriceHealthLines()
     local s = self:AuditPrices()
     return {
         scan,
-        string.format("Auctionator: %s   TSM: %s", installed.auctionator and GF.L["found"] or GF.L["not installed"],
-            installed.tsm and GF.L["found"] or GF.L["not installed"]),
+        (function()
+            local probe, parts = self:ProbePriceSources(), {}
+            for _, name in ipairs({"auctionator", "tsm"}) do
+                local r, label = probe[name], name == "tsm" and "TSM" or "Auctionator"
+                if not r.installed then parts[#parts + 1] = label .. ": " .. GF.L["not installed"]
+                elseif r.usable then parts[#parts + 1] = string.format("%s: %s (%d/%d)", label, GF.L["used first"], r.priced, r.sampled)
+                else parts[#parts + 1] = string.format("%s: %s", label, GF.L["installed, but returns no prices; not used"]) end
+            end
+            return table.concat(parts, "   ")
+        end)(),
         string.format(GF.L["Price audit: %d items, %d priced, %d without price, %d stale, %d disagree, %d below vendor"],
             s.total, s.priced, s.none, s.stale, s.disagree, s.belowVendor),
     }
