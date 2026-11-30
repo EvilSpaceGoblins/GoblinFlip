@@ -8,6 +8,13 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Auction house closed. Open it to scan."] = "Auktionshaus zu. Zum Scannen öffnen.", ["Scanning"] = "Scannt",
+    ["Click Get All in Auctionator"] = "In Auctionator Get All klicken", ["Scan failed"] = "Scan fehlgeschlagen",
+    ["Scan cooling down"] = "Scan-Abklingzeit", ["Ready to scan"] = "Bereit zum Scannen", ["%d min ago"] = "vor %d Min.",
+    ["%d h ago"] = "vor %d Std.", ["Scan the auction house, find flips"] = "Auktionshaus scannen, Flips finden",
+    ["Opportunities"] = "Gelegenheiten", ["Best profit"] = "Bester Gewinn", ["Average ROI"] = "Durchschnitts-ROI",
+    ["Latest scan"] = "Letzter Scan", ["Budget left"] = "Restbudget", ["unlimited"] = "unbegrenzt",
+    ["Latest results"] = "Letzte Ergebnisse", ["Open GoblinFlip window"] = "GoblinFlip-Fenster öffnen",
     ["used first"] = "wird zuerst genutzt", ["installed, but returns no prices; not used"] = "installiert, liefert aber keine Preise; wird nicht genutzt",
     ["Vendor"] = "Händler", ["Repairs"] = "Reparaturen", ["Mail"] = "Post", ["Quests"] = "Quests", ["Trading"] = "Handel",
     ["Loot"] = "Beute", ["Other"] = "Sonstiges", ["Income"] = "Einnahmen", ["Spending"] = "Ausgaben",

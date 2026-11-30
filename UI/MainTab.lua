@@ -10,7 +10,7 @@ function Tab.Create()
     frame:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPLEFT", 0, -60)
     frame:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", -5, 35)
     frame:Hide()
-    frame:SetScript("OnShow", function() GF.UI.Mount(frame) end)
+    GF.UI.AHPanel.Create(frame)
     local ok, err = pcall(lib.CreateTab, lib, Tab.tabId, frame, "GoblinFlip", "GoblinFlip")
     if not ok then GF.Util.Print("AH tab: " .. tostring(err)); return end
     Tab.attached = true

@@ -80,6 +80,7 @@ UI\CraftingView.lua
 UI\Options.lua
 UI\SettingsCategory.lua
 UI\MainTab.lua
+UI\AHPanel.lua
 UI\Standalone.lua
 UI\Tooltip.lua
 UI\Controller.lua

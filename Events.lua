@@ -403,19 +403,15 @@ end
 --- missed open or close event cannot leave the addon stuck on "open the auction house".
 function App:Now() return nowOf() end
 
---- The separate window or the AH tab, never both: if the separate window was open when the AH
---- opened, move to the AH tab (unless the player prefers the separate window).
+--- When the AH opens: make sure the scan tab exists, and open GoblinFlip's window next to it if the
+--- player asked for that ("Open separate window at auction house").
 function App:OnAuctionHouseOpened()
     if not (GF.UI and GF.UI.AttachToAuctionHouse) then return end
-    if settingValue("standaloneMode", false) then
-        GF.UI.Standalone.Show()
-    else
-        local wasOpen = GF.UI.Standalone.IsVisible()
-        GF.UI.AttachToAuctionHouse()
-        if wasOpen then GF.UI.Open(GF.UI.page) end
-    end
+    GF.UI.AttachToAuctionHouse()
+    if settingValue("standaloneMode", false) then GF.UI.Open(GF.UI.page) end
 end
 
+--- True while the auction house is open (see the notes inside on why a hidden frame is not proof).
 function App:IsAuctionHouseOpen()
     -- A shown AH frame is proof of "open". "Hidden" is not proof of "closed": the frame can still
     -- be about to show when the open event arrives, so closing is left to the close events and

@@ -21,24 +21,13 @@ function UI.SelectPage(name)
     if name == "characters" and UI.CharactersView then UI.CharactersView.Refresh() end
     UI.Notify("navigation")
 end
---- One window at a time: the auction house tab while the AH is open (unless the player chose
---- the separate window), the standalone window otherwise. Both share one UI, so showing both
---- would just move it back and forth.
-function UI.UseAHTab()
-    return GF.App:IsAuctionHouseOpen() and GF.Settings.Get("standaloneMode") ~= true
-        and UI.MainTab ~= nil and UI.MainTab.Create() ~= nil
-end
+--- GoblinFlip's own window is the app; the auction house tab is only a scan panel (UI/AHPanel).
 function UI.Open(name)
     GF.App:Initialize()
-    if UI.UseAHTab() then
-        UI.Standalone.Hide()
-        UI.MainTab.Show()
-    else
-        UI.Standalone.Show()
-    end
-    UI.SelectPage(name or "overview")
+    UI.Standalone.Show()
+    UI.SelectPage(name or UI.page or "overview")
 end
---- Minimap click: close the separate window if it is up, otherwise open the right window.
+--- Minimap click: open or close the window.
 function UI.Toggle()
     if UI.Standalone.IsVisible() then UI.Standalone.Hide(); return end
     UI.Open(UI.page)
@@ -219,6 +208,7 @@ end
 function UI.Notify(event)
     -- the AH-frame button must follow AH and scan state even while our window is hidden
     if event == "ah_state" or event == "scan_state" then pcall(UI.RefreshScanControls) end
+    if UI.AHPanel and UI.AHPanel.frame and UI.AHPanel.frame:IsVisible() then pcall(UI.AHPanel.Refresh) end
     if UI.refreshing or not UI.root or not UI.root:IsVisible() then return end
     -- Overview, Crafting and Health do real work on every refresh. Scan progress arrives many
     -- times a second, so for those pages it is throttled to once every 3 seconds.

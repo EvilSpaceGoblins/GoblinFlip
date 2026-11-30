@@ -84,7 +84,7 @@ test("commodity detection and disabled setting", function()
     assert(not GF.LiveMarket:IsCommodity({itemID = 123}))
     assert(not GF.Settings.Set("allowCommodityPurchase", true))
 end)
-test("AH tab attaches and shares existing workspace", function()
+test("AH tab attaches with its own scan panel; the full UI lives in the standalone window", function()
     AuctionHouseFrame = CreateFrame("Frame", "AuctionHouseFrame", UIParent)
     AuctionHouseFrame.Tabs = {CreateFrame("Button", nil, AuctionHouseFrame)}
     function AuctionHouseFrame:SetDisplayMode() end
@@ -93,7 +93,8 @@ test("AH tab attaches and shares existing workspace", function()
     assert(GF.App.ahOpen)
     assert(GF.UI.MainTab.IsCreated())
     GF.UI.MainTab.Show()
-    eq(GF.UI.root:GetParent(), GF.UI.MainTab.frame)
+    eq(GF.UI.AHPanel.frame:GetParent(), GF.UI.MainTab.frame)
+    assert(GF.UI.AHPanel.scan and GF.UI.AHPanel.latest and GF.UI.AHPanel.cancel, "scan, latest data and cancel belong on the AH tab")
     GF.UI.Standalone.Show()
     eq(GF.UI.root:GetParent(), GF.UI.Standalone.content)
 end)
@@ -757,27 +758,39 @@ test("enchanting is detected from the profession list or the Disenchant spell", 
     _G.GetProfessions, _G.GetProfessionInfo, _G.IsPlayerSpell, _G.C_TradeSkillUI, _G.GetNumSkillLines = (table.unpack or unpack)(saved, 1, 5)
     DB.DetectSkill(true)
 end)
-test("one window: AH tab while the AH is open, separate window otherwise", function()
+test("AH tab is a slim scan panel; the window opens on request or when the player wants it beside the AH", function()
     local UI, app = GF.UI, GF.App
-    local saved = {_G.AuctionHouseFrame, UI.MainTab.Create, UI.MainTab.Show, GF.Settings.db.settings.standaloneMode}
-    local shownTab, standaloneShown = 0, 0
-    local sShow, sHide = UI.Standalone.Show, UI.Standalone.Hide
-    UI.Standalone.Show = function() standaloneShown = standaloneShown + 1 end
-    UI.Standalone.Hide = function() end
-    UI.MainTab.Create = function() return {} end
-    UI.MainTab.Show = function() shownTab = shownTab + 1 end
+    local saved = {GF.Settings.db.settings.standaloneMode, app.ahOpen}
+    local opened = 0
+    local sShow = UI.Standalone.Show
+    UI.Standalone.Show = function() opened = opened + 1 end
     local ok, err = pcall(function()
         GF.Settings.db.settings.standaloneMode = false
-        _G.AuctionHouseFrame = nil; app.ahOpen = false
-        UI.Open("ledger"); eq(standaloneShown, 1); eq(shownTab, 0)
-        _G.AuctionHouseFrame = {IsShown = function() return true end}
-        UI.Open("ledger"); eq(standaloneShown, 1); eq(shownTab, 1)
+        app:OnAuctionHouseOpened(); eq(opened, 0)                    -- AH opening does not pop up the window
         GF.Settings.db.settings.standaloneMode = true
-        UI.Open("ledger"); eq(standaloneShown, 2); eq(shownTab, 1)
+        app:OnAuctionHouseOpened(); eq(opened, 1)                    -- unless the player asked for it
+        UI.Open("ledger"); eq(opened, 2); eq(UI.page, "ledger")      -- /gf and the minimap always open the window
     end)
-    _G.AuctionHouseFrame, UI.MainTab.Create, UI.MainTab.Show = saved[1], saved[2], saved[3]
-    GF.Settings.db.settings.standaloneMode = saved[4]
-    UI.Standalone.Show, UI.Standalone.Hide = sShow, sHide
+    UI.Standalone.Show = sShow
+    GF.Settings.db.settings.standaloneMode, app.ahOpen = saved[1], saved[2]
+    assert(ok, err)
+end)
+test("AH panel shows state, numbers and the latest results", function()
+    local P, app = GF.UI.AHPanel, GF.App
+    local saved = {app.ahOpen, _G.AuctionHouseFrame}
+    _G.AuctionHouseFrame = nil
+    app.ahOpen = true
+    local ok, err = pcall(function()
+        P.Refresh()
+        assert(P.scan.enabled ~= false, "scan is enabled while the AH is open and nothing runs")
+        app.ahOpen = false
+        P.Refresh()
+        eq(P.scan.enabled, false)
+        assert(P.StateText({scanState = GF.SCAN_STATE.IDLE}, true):find("Ready", 1, true) or GetLocale() == "deDE")
+        assert(P.AgeText(0, 100) == GF.L["No scan yet"])
+        eq(P.AgeText(1000, 1000 + 600), string.format(GF.L["%d min ago"], 10))
+    end)
+    app.ahOpen, _G.AuctionHouseFrame = saved[1], saved[2]
     assert(ok, err)
 end)
 test("minimap icon reports its state and can be reset", function()
