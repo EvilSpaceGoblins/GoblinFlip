@@ -8,6 +8,11 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Transactions"] = "Transaktionen", ["Confirmed cost"] = "Bestätigte Kosten", ["Realized profit"] = "Realisierter Gewinn",
+    ["Uncertain"] = "Unklar", ["Mail / merchant observations: %d / %d"] = "Post- / Händler-Beobachtungen: %d / %d",
+    ["manual entry"] = "manueller Eintrag", ["Bought"] = "Gekauft", ["Received"] = "Erhalten", ["Cost of sold items"] = "Kosten verkaufter Ware",
+    ["Verify uncertain purchases in the game, then mark them bought or failed."] = "Unklare Käufe im Spiel prüfen und dann als gekauft oder fehlgeschlagen markieren.",
+    ["Select a transaction"] = "Transaktion wählen",
     ["Select a character"] = "Charakter wählen", ["linked from another account"] = "aus anderem Account", ["Last seen"] = "Zuletzt gesehen",
     ["Gold history, 30 days"] = "Goldverlauf, 30 Tage", ["Most valuable items"] = "Wertvollste Gegenstände",
     ["Nothing recorded yet. Open your bank and mailbox once."] = "Noch nichts erfasst. Bank und Briefkasten einmal öffnen.",
