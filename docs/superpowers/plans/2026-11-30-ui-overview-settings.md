@@ -93,6 +93,31 @@ Their screenshot to compare against: https://media.forgecdn.net/attachments/1979
 - `UI/Charts.lua`: line, bar, heatmap on plain textures (no library), tested through a pure layout function.
 - Out of scope for now: farm sessions and HUD, lockouts, TSM/Journalator import, account link, retail.
 
+## Added 2026-11-30 (2): farm sessions, HUD, character link, price sources
+
+**Price sources (decision):** we already own the price pipeline: our own AH scan snapshot is the default source and
+`PriceSource` takes an ordered list. Auctionator has an adapter (read-only). TSM (`TSM_API`) is only probed, and the
+Auctioneer addon is not assumed to exist on Forever. Decision: keep our own scan as the base, keep Auctionator as an
+optional source, and add a TSM source only after `/gf probe` confirms `TSM_API` and its price-string calls on this client
+(unconfirmed APIs are not coded blind). No new dependency is required for anything in this plan.
+
+### Phase F: farm sessions and HUD
+- `Domain/Farm.lua` (pure): session = {name, startedAt, endedAt, gold delta, items gained {itemId -> qty}}.
+  `Value(session, ctx)` values every item at its best use: sell raw (AH after cut or vendor) **or** feed a recipe
+  (uses `CraftEngine`: value of the finished product minus the other reagents it still needs, per unit of the looted item).
+  Output per session: gold per hour, items value per hour, and per item "sell" vs "craft into X" with the extra profit.
+- `Adapters/Farm.lua`: items gained = bag diff against the start snapshot (reuses the bag scan; no chat parsing), gold
+  delta from `GetMoney`. `/gf farm start [name]`, `/gf farm stop`, `/gf farm hud`.
+- `UI/FarmHUD.lua`: small movable frame: elapsed, gold/hour, items value/hour, best use of the top loot item.
+- Farm ranking: `Farm.Rank(sessions)` over saved sessions, so "farm XYZ" shows which named farm earned the most per hour
+  including crafting upside, not just raw gold.
+- Not in v1: node routes (GatherMate2), radar HUD.
+
+### Phase L: character overview and link
+- Character page: per character professions, recipes indexed, inventory ages, gold, last seen (data already stored).
+- Account link: an export string of the wealth and inventory snapshot (serialised, compressed with a bundled lib or plain
+  text) that a second WoW account pastes in, merged without duplicates. Only after Phase W is verified in game.
+
 ## Out of scope (ask if wanted)
 
 Leveling guides, cooldown tracking, finding online crafters, fishing tools, data sharing, warband bank (not in Classic/Forever).
