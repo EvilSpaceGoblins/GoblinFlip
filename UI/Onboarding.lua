@@ -5,7 +5,7 @@ local _, GF = ...
 local Setup, W = {VERSION = 2}, GF.UI.Widgets
 GF.UI.Onboarding = Setup
 
-local GOLD, GREEN, GREY, RED = "|cffffd200", "|cff55ee55", "|cff9a9a9a", "|cffee5555"
+local GOLD, GREEN, GREY, RED = "|cfff5c252", "|cff55ee55", "|cffa08c70", "|cffee5555"
 
 local pages = {
     {"Welcome to GoblinFlip",
@@ -94,8 +94,19 @@ end
 
 function Setup.Create()
     if Setup.frame then return end
-    local f = CreateFrame("Frame", "GoblinFlipSetup", UIParent, "BasicFrameTemplateWithInset")
+    local f = CreateFrame("Frame", "GoblinFlipSetup", UIParent)
     Setup.frame = f
+    f:EnableMouse(true)
+    GF.UI.Theme.Fill(f, GF.UI.Theme.c.bg)
+    GF.UI.Theme.Border(f, GF.UI.Theme.c.border)
+    local innerFrame = CreateFrame("Frame", nil, f)
+    innerFrame:SetPoint("TOPLEFT", 3, -3)
+    innerFrame:SetPoint("BOTTOMRIGHT", -3, 3)
+    GF.UI.Theme.Border(innerFrame, GF.UI.Theme.c.borderSoft)
+    f.TitleText = W.CreateFontString(f, "", "GameFontNormal")
+    f.TitleText:Hide()
+    f.CloseButton = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    f.CloseButton:SetPoint("TOPRIGHT", -6, -6)
     f:SetSize(680, 560)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
@@ -108,13 +119,13 @@ function Setup.Create()
     Setup.counter = W.CreateFontString(f, "", "GameFontHighlightSmall")
     Setup.counter:SetPoint("TOPRIGHT", -28, -46)
     local accent = f:CreateTexture(nil, "ARTWORK")
-    accent:SetColorTexture(0.9, 0.7, 0.2, 0.9)
+    accent:SetColorTexture(0.96, 0.76, 0.32, 0.9)
     accent:SetHeight(2)
     accent:SetPoint("TOPLEFT", 24, -72)
     accent:SetPoint("TOPRIGHT", -24, -72)
 
     local card = f:CreateTexture(nil, "BACKGROUND")
-    card:SetColorTexture(0.06, 0.06, 0.08, 0.85)
+    card:SetColorTexture(0.095, 0.072, 0.052, 0.95)
     card:SetPoint("TOPLEFT", 24, -82)
     card:SetPoint("BOTTOMRIGHT", -24, 100)
     Setup.body = W.CreateFontString(f, "", "GameFontHighlight")

@@ -58,6 +58,13 @@ function Theme.Border(frame, color)
     line("TOPRIGHT", "BOTTOMRIGHT", 1, nil)
 end
 
+--- Panel look for an existing frame: raised background and a soft border.
+function Theme.Panel(frame)
+    Theme.Fill(frame, Theme.c.panel)
+    Theme.Border(frame, Theme.c.borderSoft)
+    return frame
+end
+
 --- A bordered panel with a small muted title. f.title is the title; f.body is a wrapped text area.
 function Theme.Card(parent, x, y, w, h, title)
     local f = CreateFrame("Frame", nil, parent)

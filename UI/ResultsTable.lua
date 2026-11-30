@@ -127,29 +127,35 @@ local function GetOrCreateRow(index)
     -- Highlight
     row.highlight = row:CreateTexture(nil, "HIGHLIGHT")
     row.highlight:SetAllPoints()
-    row.highlight:SetColorTexture(1, 1, 1, 0.1)
+    row.highlight:SetColorTexture(1, 0.9, 0.7, 0.08)
 
     -- Selection
     row.selectedTex = row:CreateTexture(nil, "BACKGROUND")
     row.selectedTex:SetAllPoints()
-    row.selectedTex:SetColorTexture(0.2, 0.5, 0.8, 0.4)
+    row.selectedTex:SetColorTexture(0.96, 0.76, 0.32, 0.18)
     row.selectedTex:Hide()
 
     -- Alternating background
     row.bg = row:CreateTexture(nil, "BACKGROUND")
     row.bg:SetAllPoints()
     if index % 2 == 0 then
-        row.bg:SetColorTexture(1, 1, 1, 0.02)
+        row.bg:SetColorTexture(1, 0.9, 0.7, 0.03)
     else
         row.bg:SetColorTexture(0, 0, 0, 0.02)
     end
+
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(16, 16)
+    row.icon:SetPoint("LEFT", 4, 0)
+    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 
     row.cells = {}
     local x = 0
     for i, col in ipairs(COLUMNS) do
         local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        fs:SetPoint("LEFT", row, "LEFT", x + 4, 0)
-        fs:SetSize(col.width - 8, 18)
+        local indent = (i == 1) and 22 or 0      -- the item icon sits in front of the first column
+        fs:SetPoint("LEFT", row, "LEFT", x + 4 + indent, 0)
+        fs:SetSize(col.width - 8 - indent, 18)
         fs:SetJustifyH(col.align)
         row.cells[i] = fs
         x = x + col.width
@@ -222,6 +228,10 @@ function ResultsTable.Refresh()
         row:SetPoint("TOPRIGHT", 0, -(dataIndex - 1) * 20)
         if data then
             row.dataIndex = dataIndex
+            local iconFn = (_G.C_Item and _G.C_Item.GetItemIconByID) or _G.GetItemIcon
+            local okIcon, icon = false, nil
+            if data.itemId and type(iconFn) == "function" then okIcon, icon = pcall(iconFn, data.itemId) end
+            if okIcon and icon then row.icon:SetTexture(icon); row.icon:Show() else row.icon:Hide() end
             row:Show()
             local x = 0
             for j, col in ipairs(COLUMNS) do

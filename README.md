@@ -21,7 +21,7 @@ Nothing else is required. Auctionator, TSM and DisenchantBuddy are used if you h
 
 ## What's in it
 
-- **Overview**: gold over time, income per day, gold per character, best craft, what to sell.
+- **Overview**: gold over time, income per day, where your gold comes from and goes (vendor, repairs, mail, auction house, quests), gold per character, a 13-week heatmap, best craft, what to sell, and a strip that shows which data is missing.
 - **Opportunities**: scan the AH, see which auctions beat the vendor price, review the live price, buy. Every purchase needs a click to confirm and respects your budget limits.
 - **Crafting**: profit for every recipe your characters know, with the cheapest way to get the materials. It uses what you already own on any character (bags, bank, mail) and tells you what to send and what to buy. Also lists everything you own that is worth selling.
 - **Farm**: start a session, and GoblinFlip tracks what you loot. Each item is valued as raw sale or as crafting material, so you see gold per hour including the crafting side. Comes with a small HUD.
@@ -43,10 +43,13 @@ The window opens as a tab in the auction house or on its own. There is also an e
 | `/gf setup` | run the setup guide again |
 | `/gf probe [itemId]` | report which game APIs this client has |
 | `/gf health` | check optional addons |
+| `/gf status` | which data sources have data |
+| `/gf index` | read all professions now |
+| `/gf minimap` | minimap icon state, `reset` brings it back |
 
 ## Things to know
 
-- The crafting and inventory parts only know about characters you have logged in on. Open each profession once so its recipes are saved, and open your bank and mailbox once.
+- The crafting and inventory parts only know about characters you have logged in on. Recipes are read automatically a few seconds after login (each profession opens and closes briefly). Open your bank and mailbox once so they are included. `/gf status` shows what has data.
 - Commodity purchases are disabled.
 - Disenchant numbers are estimates. The built-in material prices are not reliable enough to buy on.
 - If a purchase can't be confirmed, it's marked uncertain. Check in game and resolve it in the Ledger.

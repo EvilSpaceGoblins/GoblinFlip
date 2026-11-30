@@ -1,23 +1,33 @@
-# 0.7.0 implementation and verification
+# What is built and how to check it in the game
 
-Implemented startup/bootstrap, bundled CallbackHandler and upstream LDB, library identifier fixes, shared AH/standalone workspace, notification/controller wiring, filters/settings, virtualized results/history/ledger, live quote/review/confirmation buttons, feature health and seven-step resumable onboarding.
+The automated tests run against a mock client. Everything below still needs one pass in the real
+Forever client. Run `/gf status` first: it prints which data sources have data.
 
-Calculation fixes include preserving item-info multiple returns, carrying item level/class metadata, applying DE gross fees once, treating internal prices as illustrative/non-executable, signed/rounded displays, bounded vendor products and exact partial copper allocation. Pending transactions recover after reload; unrelated money changes never confirm a purchase. Ledger supports explicit receipt quantities, proceeds, manual entries, outcome verification and full last-disposal reversal. Schema 1 migration retains a backup; unknown newer schemas remain untouched.
+## Checklist
 
-Mail/merchant snapshots provide observations only. They do not prove attachment receipt or a sale, so the player records verified quantities/proceeds. Commodity buying remains disabled. Internal DE probability tables and material prices remain unverified for the target server. Reliable automatic auction-specific purchase confirmation still requires validation against the actual client; uncertain results require explicit in-game verification and Ledger resolution.
+1. **Window**: `/gf` opens the window. With the auction house open it opens as a tab there instead (never both).
+2. **Tabs**: Overview, Opportunities, Crafting, Farm, Characters, Ledger, History, Settings, Health. None may be blank.
+3. **Minimap**: an icon is visible. If not, `/gf minimap` prints why; `/gf minimap reset` brings it back.
+4. **Setup** (`/gf setup`): seven pages. The disenchant page says whether Enchanting was found on this character.
+5. **Gold history**: log in, open the Overview. Gold, the wealth bar and today's change show. After a few days the charts and heatmap fill.
+6. **Gold flow**: sell something to a vendor, repair, collect mail. The Overview shows a top source and top spending.
+7. **Inventory**: bags are read at login. Open the bank and the mailbox once. `/gf status` shows their age.
+8. **Recipes**: about 10 seconds after login each profession opens and closes by itself. If your client cannot do that, open each profession once. `/gf status` shows the recipe count.
+9. **Crafting**: recipe list with profit, detail pane with numbers and reagents (use / send / buy). "What I can sell" lists owned items across characters.
+10. **Scan**: open the auction house. The Scan button in the banner and the "GoblinFlip scan" button on the AH frame are enabled. Opportunities fill after a scan.
+11. **Farm**: `/gf farm start Test`, loot something, `/gf farm stop`. The HUD shows gold per hour and the best use of the top drop.
+12. **Characters**: every logged-in character with gold, item value and data age. Export and Import move data to a second account.
+13. **Prices**: `/gf pricecheck` shows the sources. Auctionator and TSM are used if installed. `/gf pricecheck <itemId>` shows where one price comes from.
+14. **Settings**: the switches change and survive `/reload`. ESC > Options > AddOns has a GoblinFlip entry (`/gf config`).
 
-Local checks: dependency-free mock regression suite in enUS/deDE, Lua parsing, diff whitespace checks and ZIP packaging. CI is configured for Lua 5.1/5.4. The local interpreter is Lua 5.5.1; CI and in-game results have not been observed from this session.
+## What to send back when something is wrong
 
-## In-game release checklist
+`/gf probe`, `/gf status`, `/gf minimap`, and a screenshot of the tab.
 
-1. Back up GoblinFlip saved variables. Install the ZIP in a clean AddOns folder with no optional addons. Confirm login/setup, `/gf`, settings, minimap click/menu/drag/lock, and skip/resume/reload.
-2. Check Health with missing, disabled and late-loaded providers. Choose Native only when APIs/events are available. Run a manual scan at the correct faction/neutral AH; verify tuple/table data against actual client returns, throttle/cooldown/error recovery and AH close/cancel.
-3. Install the intended Auctionator build. Verify Get All payload/event registration, resolved vendor prices and live search freshness. Compare several whole-stack vendor calculations against actual item tooltips.
-4. Inspect AH and separate-window layouts at small/large UI scales. Switch pages repeatedly, scroll past the first viewport, sort/select results, and inspect read-only history. Confirm buttons do not overflow or overlap.
-5. With a deliberately small budget, test quote → review → confirm once. Verify changed offers, expiration, duplicate clicks, funds/budget/market changes and AH closure. Do not enable commodity purchases.
-6. Reload with a submitted/uncertain transaction. Verify buying/reset remain blocked, then resolve only after checking the in-game outcome. Confirm successful spend is charged once and failed purchases are not charged.
-7. Record partial receipt and partial disposal; compare realized profit to actual amounts. Test a full buyback reversal. Check manual entries persist. Never infer receipt merely from an item being visible in the inbox.
-8. Test supported DisenchantBuddy API/skill detection separately. Confirm missing/stale/illustrative data cannot be bought and internal estimates never claim verified live material prices.
-9. Test existing schema 1, malformed records and a future schema on copies of saved data. Confirm backup/preservation and no silent data-reset path.
+## Known limits
 
-The installable artifact is generated by `python3 scripts/package.py`; it includes the TOC files, bundled licenses and this checklist, and excludes tests and the historical audit.
+- Commodity purchases are disabled.
+- Disenchant numbers are estimates; the built-in material prices are not reliable enough to buy on.
+- The TSM price call is unverified on this client until `/gf pricecheck` shows a TSM reading.
+- Opening professions by itself needs `C_TradeSkillUI.OpenTradeSkill`; without it recipes are read when you open a profession.
+- If a purchase cannot be confirmed it is marked uncertain; resolve it in the Ledger.

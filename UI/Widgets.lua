@@ -27,10 +27,30 @@ end
 ---@param tooltip string|nil
 ---@return CheckButton
 function Widgets.CreateCheckButton(parent, label, tooltip)
-    local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-    cb.text = cb:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    cb.text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+    -- A switch: dark track, gold when on, a knob that slides. It is still a CheckButton, so
+    -- SetChecked / GetChecked / OnClick behave as callers expect.
+    local cb = CreateFrame("CheckButton", nil, parent)
+    cb:SetSize(36, 18)
+    local Theme = GF.UI.Theme
+    cb.track = cb:CreateTexture(nil, "BACKGROUND")
+    cb.track:SetAllPoints()
+    cb.knob = cb:CreateTexture(nil, "ARTWORK")
+    cb.knob:SetSize(14, 14)
+    cb.knob:SetColorTexture(0.95, 0.92, 0.85, 1)
+    cb.text = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    cb.text:SetPoint("LEFT", cb, "RIGHT", 10, 0)
     cb.text:SetText(label)
+    local function paint(self)
+        local on = self:GetChecked() and true or false
+        local c = on and Theme.c.accent or {0.22, 0.19, 0.16}
+        self.track:SetColorTexture(c[1], c[2], c[3], 1)
+        self.knob:ClearAllPoints()
+        if on then self.knob:SetPoint("RIGHT", self, "RIGHT", -2, 0) else self.knob:SetPoint("LEFT", self, "LEFT", 2, 0) end
+    end
+    local rawSetChecked = cb.SetChecked
+    cb.SetChecked = function(self, value) rawSetChecked(self, value); paint(self) end
+    if cb.HookScript then cb:HookScript("OnClick", paint) end
+    paint(cb)
     if tooltip then
         cb:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
