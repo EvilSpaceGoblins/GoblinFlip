@@ -1,54 +1,122 @@
 name: Release
-# Push a tag like v0.8.0 (it must match "## Version" in GoblinFlip.toc) to publish a GitHub
-# release with the addon zip. Run it by hand (workflow_dispatch) to only build the zip as an artifact.
+# Run from the Actions tab ("Run workflow"):
+#   - leave "version" empty: the next version is picked automatically (patch, minor or major bump
+#     of the highest of the newest v* tag and the TOC version, e.g. 0.8.0 -> 0.8.1)
+#   - or type a version such as 0.9.0 to use exactly that
+# It then writes the version into GoblinFlip.toc, commits that to main, creates the tag v<version>,
+# builds GoblinFlip.zip (folder GoblinFlip/, no version in the names) and publishes the GitHub release.
+# Pushing a v* tag by hand also works: the tag is the version, the TOC is patched only inside the zip.
+# "dry_run" does everything except commit, tag and publish, and keeps the zip as a build artifact.
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Exact version like 0.9.0 (empty = automatic bump)'
+        required: false
+        default: ''
+      bump:
+        description: 'Automatic bump when version is empty'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      dry_run:
+        description: 'Build only: no commit, tag or release'
+        type: boolean
+        default: false
   push:
     tags: ['v*']
-  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.repository.default_branch || github.ref }}
       - run: sudo apt-get update && sudo apt-get install -y lua5.1
       - name: Parse Lua files
         run: find . -name '*.lua' -exec luac5.1 -p {} \;
       - run: lua5.1 Tests/run.lua
       - run: GF_TEST_LOCALE=deDE lua5.1 Tests/run.lua
-      - name: Read version
+
+      - name: Decide the version
         id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUMP: ${{ inputs.bump }}
         run: |
-          echo "version=$(sed -n 's/^## Version: //p' GoblinFlip.toc | tr -d '\r')" >> "$GITHUB_OUTPUT"
-      - name: Tag must match the TOC version
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          if [ "${GITHUB_REF_NAME}" != "v${{ steps.version.outputs.version }}" ]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match TOC version ${{ steps.version.outputs.version }}"; exit 1
+          set -euo pipefail
+          toc=$(sed -n 's/^## Version: //p' GoblinFlip.toc | tr -d '\r')
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          elif [ -n "${INPUT_VERSION}" ]; then
+            version="${INPUT_VERSION#v}"
+          else
+            latest=$(git tag --list 'v[0-9]*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+            base=$(printf '%s\n%s\n' "${toc%%-*}" "${latest:-0.0.0}" | sort -V | tail -1)
+            IFS=. read -r major minor patch <<< "${base}"
+            case "${INPUT_BUMP:-patch}" in
+              major) major=$((major + 1)); minor=0; patch=0 ;;
+              minor) minor=$((minor + 1)); patch=0 ;;
+              *) patch=$((patch + 1)) ;;
+            esac
+            version="${major}.${minor}.${patch}"
           fi
+          if ! printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$'; then
+            echo "Invalid version: ${version}"; exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" != "tag" ] && git rev-parse -q --verify "refs/tags/v${version}" > /dev/null; then
+            echo "Tag v${version} already exists"; exit 1
+          fi
+          echo "TOC version ${toc}, releasing ${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Write the version into the TOC
+        run: |
+          sed -i "s/^## Version: .*/## Version: ${{ steps.version.outputs.version }}/" GoblinFlip.toc
+
       - name: Build package
         run: python3 scripts/package.py
+
       - name: Check the zip contents
         run: |
           zip="dist/GoblinFlip.zip"
           # every entry must sit inside the single top-level folder GoblinFlip/
           if unzip -Z1 "$zip" | grep -v '^GoblinFlip/'; then echo "Entries outside GoblinFlip/"; exit 1; fi
-          unzip -l "$zip" | grep -q 'GoblinFlip/GoblinFlip.toc'
+          unzip -p "$zip" GoblinFlip/GoblinFlip.toc | grep -q "^## Version: ${{ steps.version.outputs.version }}"
           unzip -l "$zip" | grep -q 'GoblinFlip/Domain/Inventory.lua'
           unzip -l "$zip" | grep -q 'GoblinFlip/UI/Overview.lua'
+
       - uses: actions/upload-artifact@v4
         with:
           name: GoblinFlip
           path: dist/GoblinFlip.zip
+
+      - name: Commit the bump and create the tag
+        if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add GoblinFlip.toc
+          git diff --cached --quiet || git commit -m "Release v${{ steps.version.outputs.version }}"
+          git tag "v${{ steps.version.outputs.version }}"
+          git push origin HEAD "v${{ steps.version.outputs.version }}"
+
       - name: Publish GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: (github.event_name == 'workflow_dispatch' && !inputs.dry_run) || github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          version="${{ steps.version.outputs.version }}"
           flags=""
-          case "${GITHUB_REF_NAME}" in *-*) flags="--prerelease";; esac
-          gh release create "${GITHUB_REF_NAME}" dist/GoblinFlip.zip \
-            --title "GoblinFlip ${{ steps.version.outputs.version }}" --generate-notes $flags
+          case "${version}" in *-*) flags="--prerelease";; esac
+          gh release create "v${version}" dist/GoblinFlip.zip \
+            --title "GoblinFlip ${version}" --generate-notes ${flags}
