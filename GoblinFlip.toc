@@ -31,6 +31,7 @@ Domain\RecipeStore.lua
 Domain\Inventory.lua
 Domain\Wealth.lua
 Domain\Farm.lua
+Domain\Characters.lua
 Domain\ScanNormalizer.lua
 Domain\ItemCache.lua
 Domain\VendorStrategy.lua
@@ -67,6 +68,7 @@ UI\Charts.lua
 UI\Overview.lua
 UI\FarmHUD.lua
 UI\FarmView.lua
+UI\CharactersView.lua
 UI\CraftingView.lua
 UI\Options.lua
 UI\SettingsCategory.lua

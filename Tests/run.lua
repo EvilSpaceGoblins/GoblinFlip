@@ -628,6 +628,50 @@ test("farm start, live status, stop through the app, HUD and page text", functio
     _G.C_Container, GF.CharDB, GF.Settings.db.farm = saved[1], saved[2], saved[3]
     assert(ok, err)
 end)
+test("character summary, link export and import merge safely", function()
+    local C = GF.Domain.Characters
+    local a = {characters = {
+        ["R/A"] = {recipes = {[1] = {}, [2] = {}}, wealth = {{day = 10, gold = 100, items = 50}, {day = 11, gold = 200, items = 50}},
+            inventory = {bags = {counts = {[5] = 3}, at = 900000}, mail = {counts = {[6] = 1}, at = 800000}}},
+        ["R/B"] = {wealth = {{day = 11, gold = 1000, items = 0}}},
+    }}
+    local rows = C.Summary(a)
+    eq(rows[1].key, "R/B"); eq(rows[2].total, 250); eq(rows[2].recipes, 2); eq(rows[2].ages.bags, 900000)
+    local text = C.Export(a)
+    local b = {characters = {["R/A"] = {wealth = {{day = 10, gold = 1, items = 1}},
+        inventory = {bags = {counts = {[5] = 99}, at = 950000}}}}}
+    local res = C.Import(b, text)
+    eq(res.added, 1); eq(res.updated, 1)
+    eq(b.characters["R/B"].linked, true); eq(b.characters["R/B"].wealth[1].gold, 1000)
+    eq(#b.characters["R/A"].wealth, 2); eq(b.characters["R/A"].wealth[1].gold, 1)   -- own day kept, missing day added
+    eq(b.characters["R/A"].inventory.bags.counts[5], 99)                            -- local snapshot is newer
+    eq(b.characters["R/A"].inventory.mail.counts[6], 1)                             -- missing source taken
+    local bad = C.Import({}, text:gsub("1000", "9999"))
+    eq(bad, false)
+    local _, why = C.Import({}, "GF1~C|x~K|1"); eq(why, "checksum")
+    eq(select(2, C.Import({}, nil)), "empty")
+    assert(C.Forget(b, "R/B")); assert(not C.Forget(b, "R/B"))
+end)
+test("characters page renders rows, protects the current character and links accounts", function()
+    local V, app = GF.UI.CharactersView, GF.App
+    local saved = GF.CharDB
+    GF.CharDB = {characters = {[GF.Settings.GetCharacterKey()] = {wealth = {{day = 1, gold = 5, items = 0}}},
+        ["R/Old"] = {wealth = {{day = 1, gold = 9, items = 0}}}}}
+    local ok, err = pcall(function()
+        V.Refresh()
+        assert(V.lines[1]:IsShown() and V.lines[2]:IsShown() and not V.lines[3]:IsShown())
+        local forgot, reason = app:ForgetCharacter(GF.Settings.GetCharacterKey())
+        eq(forgot, false); eq(reason, "own_character")
+        assert(app:ForgetCharacter("R/Old"))
+        local text = app:ExportLink()
+        local good, result = app:ImportLink(text); assert(good); eq(result.added, 0)
+        local bad, code = app:ImportLink("nonsense"); eq(bad, false); eq(code, "link_checksum")
+        eq(V.Age(1000, 1000 + 7200), "2h"); eq(V.Age(nil, 5), "-")
+        GF.UI.SelectPage("characters")
+    end)
+    GF.CharDB = saved
+    assert(ok, err)
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

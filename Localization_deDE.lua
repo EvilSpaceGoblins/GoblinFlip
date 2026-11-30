@@ -8,6 +8,16 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Characters"] = "Charaktere", ["Name"] = "Name", ["Gold"] = "Gold", ["Items"] = "Gegenstände", ["Total"] = "Summe",
+    ["Recipes"] = "Rezepte", ["Data age"] = "Datenalter", ["bags"] = "Taschen", ["bank"] = "Bank", ["mail"] = "Post",
+    ["Forget"] = "Vergessen", ["Really?"] = "Wirklich?", ["Export"] = "Exportieren", ["Import"] = "Importieren",
+    ["No characters yet. Log in on each character once."] = "Noch keine Charaktere. Einmal mit jedem einloggen.",
+    ["Account link: copy the text below into the other account, or paste text from it here."] = "Account-Link: Text unten in den anderen Account kopieren oder von dort hier einfügen.",
+    ["Link imported: %d new, %d updated."] = "Link importiert: %d neu, %d aktualisiert.",
+    ["The current character cannot be forgotten."] = "Der aktuelle Charakter kann nicht vergessen werden.",
+    ["The link text is damaged or incomplete."] = "Der Link-Text ist beschädigt oder unvollständig.",
+    ["Paste the link text first."] = "Zuerst den Link-Text einfügen.",
+    ["This link text is from an unknown version."] = "Dieser Link-Text stammt aus einer unbekannten Version.",
     ["Farm"] = "Farmen", ["Gold"] = "Gold", ["Total value"] = "Gesamtwert", ["Sell raw"] = "Roh verkaufen",
     ["craft"] = "herstellen", ["sell"] = "verkaufen", ["no price"] = "kein Preis", ["Stop"] = "Stopp",
     ["No loot yet."] = "Noch keine Beute.", ["Farm name"] = "Farm-Name", ["Start farming"] = "Farmen starten",

@@ -1172,6 +1172,28 @@ function App:GetFarmHistory()
     return {ranking = GF.Domain.Farm.Rank(farm.sessions), recent = recent}
 end
 
+function App:GetCharacters()
+    return GF.Domain.Characters.Summary(GF.CharDB), GF.Settings.GetCharacterKey()
+end
+
+--- Forgets another character's data. The current character cannot be forgotten.
+function App:ForgetCharacter(key)
+    if key == GF.Settings.GetCharacterKey() then return false, "own_character" end
+    local ok = GF.Domain.Characters.Forget(GF.CharDB, key)
+    if ok then self:Save(); notify("characters") end
+    return ok
+end
+
+function App:ExportLink() return GF.Domain.Characters.Export(GF.CharDB) end
+
+function App:ImportLink(text)
+    local result, reason = GF.Domain.Characters.Import(GF.CharDB, text)
+    if not result then return false, "link_" .. tostring(reason) end
+    self:Save()
+    notify("characters")
+    return true, result
+end
+
 function App:GetView()
     local rows = self:GetRows()
     local metrics = GF.Domain.ProfitEngine.Metrics(rows, {
@@ -1477,6 +1499,10 @@ function App:ReasonText(reason)
         market_changed = GF.L["Other market history is read-only."],
         unavailable = GF.L["No live offers matched this item."],
         confirmation_timeout = GF.L["Purchase outcome is uncertain."],
+        own_character = GF.L["The current character cannot be forgotten."],
+        link_checksum = GF.L["The link text is damaged or incomplete."],
+        link_empty = GF.L["Paste the link text first."],
+        link_version = GF.L["This link text is from an unknown version."],
         farm_running = GF.L["A farm session is already running."],
         farm_not_running = GF.L["No farm session is running."],
         farm_unavailable = GF.L["Bag reading is not available on this client."],
