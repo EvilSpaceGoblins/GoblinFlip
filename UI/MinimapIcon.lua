@@ -192,7 +192,7 @@ function MinimapIcon.BuildTooltip(tt)
     local lastScan = view.lastScanAt or 0
     if lastScan > 0 then
         tt:AddLine(" ")
-        tt:AddDoubleLine("Last Scan:", date("%H:%M:%S", lastScan), 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+        tt:AddDoubleLine("Last Scan:", date("%H:%M:%S", math.floor(lastScan)), 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
     end
 
     tt:AddLine(" ")

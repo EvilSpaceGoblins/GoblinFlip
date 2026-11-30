@@ -109,7 +109,7 @@ function Ledger.Refresh()
         if tx then
             row.tx = tx
             row:SetText(string.format("%s%s | %s | %s | %d/%d received | %s cost | %s profit",
-                tx.id == Ledger.selectedId and "> " or "", date("%m-%d %H:%M", tx.createdAt or 0), tx.status,
+                tx.id == Ledger.selectedId and "> " or "", date("%m-%d %H:%M", math.floor(tx.createdAt or 0)), tx.status,
                 tx.itemName or tostring(tx.itemId), tx.receivedQuantity, tx.purchasedQuantity,
                 W.FormatMoney(tx.purchasedCost), W.FormatMoney(tx.realizedProceeds - tx.allocatedCost)))
         end

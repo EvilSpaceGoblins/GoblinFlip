@@ -43,7 +43,7 @@ function History.RefreshSnapshots()
         if entry then
             row.entry = entry
             local s = entry.snapshot
-            row:SetText(string.format("%s | %s | Vendor %d / DE %d%s", date("%m-%d %H:%M", s.observedAt or 0), entry.market,
+            row:SetText(string.format("%s | %s | Vendor %d / DE %d%s", date("%m-%d %H:%M", math.floor(s.observedAt or 0)), entry.market,
                 #(s.opportunities or {}), #(s.disenchant or {}), s.partial and " [Partial]" or ""))
         end
     end
