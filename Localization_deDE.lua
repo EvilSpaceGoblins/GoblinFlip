@@ -8,6 +8,8 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Show what I can sell"] = "Zeige, was ich verkaufen kann",
+    ["Show recipes"] = "Rezepte anzeigen",
     ["GoblinFlip"] = "GoblinFlip",
     ["Every copper counts."] = "Jedes Kupfer zählt.",
 

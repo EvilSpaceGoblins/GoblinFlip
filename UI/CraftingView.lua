@@ -32,8 +32,25 @@ end
 local function rowText(row)
     local profit = row.profit and money(row.profit) or GF.L["incomplete"]
     local roi = row.roi and string.format("%.0f%%", row.roi) or "-"
-    return string.format("%s   cost %s   AH %s   NPC %s   %s   profit %s   ROI %s",
-        row.name, money(row.cost), money(row.ahValue), money(row.npcValue), row.route or "-", profit, roi)
+    local who = row.crafter and ("[" .. (row.crafter:match("[^/]+$") or row.crafter) .. "] ") or ""
+    local mats = row.profitAfterMats and ("   vs selling mats " .. money(row.profitAfterMats)) or ""
+    return string.format("%s%s   cost %s   AH %s   NPC %s   %s   profit %s   ROI %s%s",
+        who, row.name, money(row.cost), money(row.ahValue), money(row.npcValue), row.route or "-", profit, roi, mats)
+end
+
+local function where(byChar)
+    local parts = {}
+    for key, c in pairs(byChar) do
+        parts[#parts + 1] = string.format("%s %d", key:match("[^/]+$") or key,
+            (c.bags or 0) + (c.bank or 0) + (c.mail or 0))
+    end
+    table.sort(parts)
+    return table.concat(parts, ", ")
+end
+
+local function sellText(row)
+    return string.format("%s x%d   %s each via %s   total %s   (%s)", itemName(row.itemId), row.qty,
+        money(row.unit), row.route, money(row.value), where(row.byChar))
 end
 
 --- Puts the item name into the auction house search box and starts the search.
@@ -49,20 +66,35 @@ function Crafting.SearchInAH(name)
     GF.Util.Print(GF.L["Open the auction house to search."])
 end
 
+local SOURCE_LABEL = {bags = "bags", bank = "bank", mail = "mail"}
+
 function Crafting.RefreshShopping()
-    local list = Crafting.selectedRecipeId and GF.App:GetCraftShopping(Crafting.selectedRecipeId) or {}
-    setShown(Crafting.shoppingEmpty, #list == 0)
-    if #list == 0 then
-        Crafting.shoppingEmpty:SetText(Crafting.selectedRecipeId
+    local buy, have, crafter = {}, {}, nil
+    if Crafting.mode ~= "sell" and Crafting.selectedRecipeId then
+        buy, have, crafter = GF.App:GetCraftShopping(Crafting.selectedRecipeId)
+    end
+    local lines = {}
+    for _, e in ipairs(have) do
+        local short = e.charKey:match("[^/]+$") or e.charKey
+        local action = e.charKey == crafter and ("use from " .. SOURCE_LABEL[e.source])
+            or ("send from " .. short .. " (" .. SOURCE_LABEL[e.source] .. ")")
+        lines[#lines + 1] = {text = string.format("%s x%d   %s", itemName(e.itemId), e.qty, action), name = itemName(e.itemId)}
+    end
+    for _, e in ipairs(buy) do
+        lines[#lines + 1] = {text = string.format("BUY %s x%d   %s each   %s",
+            itemName(e.itemId), e.qty, money(e.unit), money(e.cost)), name = itemName(e.itemId)}
+    end
+    setShown(Crafting.shoppingEmpty, #lines == 0)
+    if #lines == 0 then
+        Crafting.shoppingEmpty:SetText(Crafting.selectedRecipeId and Crafting.mode ~= "sell"
             and GF.L["No purchasable reagents: all owned, or a price is missing."]
             or GF.L["Select a recipe to see its shopping list."])
     end
     for i, button in ipairs(Crafting.shoppingButtons) do
-        local entry = list[i]
-        if entry then
-            button.searchName = itemName(entry.itemId)
-            button:SetText(string.format("%s x%d   %s each   %s",
-                button.searchName, entry.qty, money(entry.unit), money(entry.cost)))
+        local line = lines[i]
+        if line then
+            button.searchName = line.name
+            button:SetText(line.text)
             button:Show()
         else
             button:Hide()
@@ -77,14 +109,17 @@ end
 
 function Crafting.Refresh()
     if not Crafting.frame then return end
-    local rows = GF.App:GetCraftRows()
+    local sell = Crafting.mode == "sell"
+    local rows = sell and GF.App:GetSellList() or GF.App:GetCraftRows()
     Crafting.header:SetText(statusText())
+    Crafting.toggle:SetText(sell and GF.L["Show recipes"] or GF.L["Show what I can sell"])
     setShown(Crafting.empty, #rows == 0)
     for i, button in ipairs(Crafting.rowButtons) do
         local row = rows[i]
         if row then
             button.recipeId = row.recipeId
-            button:SetText(rowText(row))
+            button.searchName = sell and itemName(row.itemId) or nil
+            button:SetText(sell and sellText(row) or rowText(row))
             button:Show()
         else
             button.recipeId = nil
@@ -104,8 +139,15 @@ function Crafting.Create(parent)
     Crafting.frame = f
     Crafting.header = W.CreateFontString(f, "", "GameFontHighlightSmall")
     Crafting.header:SetPoint("TOPLEFT", 5, -5)
-    Crafting.header:SetPoint("TOPRIGHT", -5, -5)
+    Crafting.header:SetPoint("TOPRIGHT", -185, -5)
     Crafting.header:SetJustifyH("LEFT")
+    Crafting.mode = "recipes"
+    Crafting.toggle = W.CreateButton(f, GF.L["Show what I can sell"], 170, 22)
+    Crafting.toggle:SetPoint("TOPRIGHT", -5, -4)
+    Crafting.toggle:SetScript("OnClick", function()
+        Crafting.mode = Crafting.mode == "sell" and "recipes" or "sell"
+        Crafting.Refresh()
+    end)
     Crafting.empty = W.CreateFontString(f, GF.L["Open each profession once to index it."], "GameFontNormal")
     Crafting.empty:SetPoint("TOPLEFT", 5, -30)
 
@@ -118,7 +160,9 @@ function Crafting.Create(parent)
     for i = 1, Crafting.maxRows do
         local button = W.CreateButton(content, "", 760, 22)
         button:SetPoint("TOPLEFT", 0, -(i - 1) * 24)
-        button:SetScript("OnClick", function() Crafting.Select(button.recipeId) end)
+        button:SetScript("OnClick", function()
+            if Crafting.mode == "sell" then Crafting.SearchInAH(button.searchName) else Crafting.Select(button.recipeId) end
+        end)
         button:Hide()
         Crafting.rowButtons[i] = button
     end

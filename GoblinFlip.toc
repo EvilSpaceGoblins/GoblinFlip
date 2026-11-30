@@ -28,6 +28,7 @@ Domain\Market.lua
 Domain\PriceSource.lua
 Domain\CraftEngine.lua
 Domain\RecipeStore.lua
+Domain\Inventory.lua
 Domain\ScanNormalizer.lua
 Domain\ItemCache.lua
 Domain\VendorStrategy.lua
@@ -47,6 +48,7 @@ Adapters\Mailbox.lua
 Adapters\Merchant.lua
 Adapters\Probe.lua
 Adapters\Professions.lua
+Adapters\Inventory.lua
 Settings.lua
 Events.lua
 SlashCommands.lua

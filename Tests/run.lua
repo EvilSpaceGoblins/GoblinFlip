@@ -468,6 +468,50 @@ test("per-character recipe file migrates into the account database once", functi
     eq(_G.GoblinFlipCharDB.characters, nil)
     db.characters, _G.GoblinFlipCharDB, GF.CharDB = savedChars, savedOld, savedCharDB
 end)
+test("inventory totals, allocation order and sell list", function()
+    local I = GF.Domain.Inventory
+    local db = {}
+    I.Set(db, "R/A", "bags", {[5] = 3, [6] = 0}, 1)
+    I.Set(db, "R/A", "mail", {[5] = 2}, 1)
+    I.Set(db, "R/B", "bank", {[5] = 4}, 1)
+    local totals = I.Totals(db)
+    eq(totals[5].total, 9); eq(totals[6], nil)
+    local a = I.Allocate(totals, 5, 6, "R/A")
+    eq(#a, 3); eq(a[1].charKey, "R/A"); eq(a[1].source, "bags"); eq(a[2].source, "mail")
+    eq(a[3].charKey, "R/B"); eq(a[3].qty, 1)
+    local rows = I.SellList(totals, {ahUnit = function() return 100 end, npcSell = function() return 90 end, ahCutPercent = 5})
+    eq(rows[1].unit, 95); eq(rows[1].value, 855); eq(rows[1].route, "AH")
+end)
+test("craft engine spends owned stock once across branches and reports opportunity cost", function()
+    local CE = GF.Domain.CraftEngine
+    local ctx = {
+        recipes = {
+            [1] = {outputItemId = 10, outputQty = 1, reagents = {{itemId = 20, count = 2}, {itemId = 21, count = 1}}},
+            [2] = {outputItemId = 21, outputQty = 1, reagents = {{itemId = 20, count = 2}}},
+        },
+        ahUnit = function(id) return ({[10] = 1000, [20] = 100})[id] end,
+        npcBuy = function() return nil end, npcSell = function() return nil end,
+        owned = function(id) return id == 20 and 3 or 0 end, ahCutPercent = 0,
+    }
+    ctx.index = CE.BuildIndex(ctx.recipes)
+    local row = CE.EvaluateRecipe(1, ctx)
+    -- 3 owned of item 20: 2 go to the recipe itself, only 1 is left for the intermediate (needs 2).
+    eq(row.used[20], 3); eq(row.buys[20], 1); eq(row.cost, 100)
+    eq(row.matValue, 300); eq(row.profitAfterMats, 1000 - 100 - 300)
+end)
+test("inventory adapter reads bags and mail through guarded APIs", function()
+    local saved = {_G.C_Container, _G.GetInboxNumItems, _G.GetInboxItemLink, _G.GetInboxItem, GF.CharDB}
+    GF.CharDB = {}
+    _G.C_Container = {GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end,
+        GetContainerItemInfo = function(_, slot) return slot == 1 and {itemID = 7, stackCount = 5} or nil end}
+    _G.GetInboxNumItems = function() return 1 end
+    _G.GetInboxItemLink = function(_, a) return a == 1 and "|Hitem:9:0|h[x]|h" or nil end
+    _G.GetInboxItem = function() return "x", 9, 1, 3 end
+    GF.Inventory.Scan("bags"); GF.Inventory.Scan("mail")
+    local inv = GF.CharDB.characters[GF.Settings.GetCharacterKey()].inventory
+    eq(inv.bags.counts[7], 5); eq(inv.mail.counts[9], 3); eq(inv.bank, nil)
+    _G.C_Container, _G.GetInboxNumItems, _G.GetInboxItemLink, _G.GetInboxItem, GF.CharDB = (table.unpack or unpack)(saved, 1, 5)
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

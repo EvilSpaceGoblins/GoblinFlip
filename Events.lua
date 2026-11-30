@@ -942,27 +942,67 @@ function App:GetOwnedCount(itemId)
 end
 
 function App:GetCraftContext()
-    local recipes = GF.Domain.RecipeStore.Recipes(GF.CharDB, GF.Settings.GetCharacterKey())
+    local db = GF.CharDB or {}
+    local recipes, knownBy = {}, {}
+    local keys = {}
+    for key in pairs(db.characters or {}) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        for recipeId, recipe in pairs(GF.Domain.RecipeStore.Recipes(db, key)) do
+            recipes[recipeId] = recipes[recipeId] or recipe
+            knownBy[recipeId] = knownBy[recipeId] or {}
+            table.insert(knownBy[recipeId], key)
+        end
+    end
+    local totals = GF.Domain.Inventory.Totals(db)
+    local hasSnapshot = next(totals) ~= nil
     local merchant = (GF.Settings.db and GF.Settings.db.merchantPrices) or {}
     local PS = GF.Domain.PriceSource
     return {
         recipes = recipes,
+        knownBy = knownBy,
+        totals = totals,
         index = GF.Domain.CraftEngine.BuildIndex(recipes),
         ahUnit = function(itemId) return (self:GetItemPrice(itemId)) end,
         npcBuy = function(itemId) return (PS.MerchantPrice(merchant, itemId)) end,
         npcSell = function(itemId) return self:GetVendorSell(itemId) end,
-        owned = function(itemId) return self:GetOwnedCount(itemId) end,
+        -- Account-wide stock once any inventory has been scanned, else this character only.
+        owned = function(itemId)
+            local t = totals[itemId]
+            if t then return t.total end
+            return hasSnapshot and 0 or self:GetOwnedCount(itemId)
+        end,
         ahCutPercent = settingValue("ahCutPercent", 5),
     }
 end
 
---- Crafting rows, most profitable first. Incomplete rows come last.
+--- The known character already holding most of the recipe's reagents; ties go to this
+--- character, then key order. ponytail: intermediate recipes may belong to another alt.
+function App:PickCrafter(recipeId, ctx)
+    local recipe, me = ctx.recipes[recipeId], GF.Settings.GetCharacterKey()
+    local best, bestScore
+    for _, key in ipairs(ctx.knownBy[recipeId] or {}) do
+        local score = 0
+        for _, reagent in ipairs(recipe.reagents) do
+            local t = ctx.totals[reagent.itemId]
+            local c = t and t.byChar[key]
+            local have = c and ((c.bags or 0) + (c.bank or 0) + (c.mail or 0)) or 0
+            score = score + math.min(have, reagent.count)
+        end
+        if key == me then score = score + 0.5 end
+        if not bestScore or score > bestScore then best, bestScore = key, score end
+    end
+    return best
+end
+
+--- Crafting rows over every character's recipes, most profitable first. Incomplete rows come last.
 function App:GetCraftRows()
     local ctx = self:GetCraftContext()
     local rows = {}
     for recipeId, recipe in pairs(ctx.recipes) do
         local row = GF.Domain.CraftEngine.EvaluateRecipe(recipeId, ctx)
         row.name = recipe.name or ("#" .. tostring(recipeId))
+        row.crafter = self:PickCrafter(recipeId, ctx)
         rows[#rows + 1] = row
     end
     table.sort(rows, function(a, b)
@@ -973,20 +1013,39 @@ function App:GetCraftRows()
     return rows
 end
 
---- Items to buy for one recipe, most expensive first. unit is the cheapest known price.
+--- Shopping list for one recipe. Returns buy, have, crafter.
+--- buy: items to purchase, most expensive first (unit is the cheapest known price).
+--- have: owned stock to use, {itemId, charKey, source, qty}; charKey ~= crafter means send it over.
 function App:GetCraftShopping(recipeId)
     local ctx = self:GetCraftContext()
     local row = GF.Domain.CraftEngine.EvaluateRecipe(recipeId, ctx)
+    local crafter = ctx.recipes[recipeId] and self:PickCrafter(recipeId, ctx)
     local merchant = (GF.Settings.db and GF.Settings.db.merchantPrices) or {}
-    local list = {}
+    local buy, have = {}, {}
     for itemId, qty in pairs(row.buys or {}) do
         local ah = self:GetItemPrice(itemId)
         local npc = GF.Domain.PriceSource.MerchantPrice(merchant, itemId)
         local unit = (ah and npc and math.min(ah, npc)) or ah or npc
-        list[#list + 1] = {itemId = itemId, qty = qty, unit = unit, cost = unit and unit * qty or nil}
+        buy[#buy + 1] = {itemId = itemId, qty = qty, unit = unit, cost = unit and unit * qty or nil}
     end
-    table.sort(list, function(a, b) return (a.cost or 0) > (b.cost or 0) end)
-    return list
+    table.sort(buy, function(a, b) return (a.cost or 0) > (b.cost or 0) end)
+    for itemId, qty in pairs(row.used or {}) do
+        for _, part in ipairs(GF.Domain.Inventory.Allocate(ctx.totals, itemId, qty, crafter)) do
+            part.itemId = itemId
+            have[#have + 1] = part
+        end
+    end
+    table.sort(have, function(a, b)
+        if a.itemId ~= b.itemId then return a.itemId < b.itemId end
+        return a.charKey < b.charKey
+    end)
+    return buy, have, crafter
+end
+
+--- Everything owned on the account worth selling, best value first.
+function App:GetSellList()
+    local ctx = self:GetCraftContext()
+    return GF.Domain.Inventory.SellList(ctx.totals, ctx)
 end
 
 function App:GetView()
