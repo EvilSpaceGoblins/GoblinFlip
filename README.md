@@ -1,5 +1,14 @@
 # GoblinFlip
 
+[![Release](https://img.shields.io/github/v/release/EvilSpaceGoblins/GoblinFlip?color=e6b450&label=release)](https://github.com/EvilSpaceGoblins/GoblinFlip/releases/latest)
+[![Checks](https://img.shields.io/github/actions/workflow/status/EvilSpaceGoblins/GoblinFlip/test.yml?branch=main&label=checks)](https://github.com/EvilSpaceGoblins/GoblinFlip/actions/workflows/test.yml)
+[![Downloads](https://img.shields.io/github/downloads/EvilSpaceGoblins/GoblinFlip/total?color=679b45&label=downloads)](https://github.com/EvilSpaceGoblins/GoblinFlip/releases)
+![Client](https://img.shields.io/badge/client-WoW_Forever-1488cc)
+![Interface](https://img.shields.io/badge/interface-16001-555555)
+![Lua](https://img.shields.io/badge/Lua-5.1-2c2d72)
+![Languages](https://img.shields.io/badge/languages-EN_%7C_DE-679b45)
+![Status](https://img.shields.io/badge/in--game_testing-pending-e6a23c)
+
 Auction house flips and gold tracking for WoW Forever (Classic). It finds auctions that sell for more to a vendor than they cost, estimates disenchant value, works out what your recipes earn, and keeps track of your gold across characters.
 
 Status: the tests pass against a mock client, but most of it has not been run in the real game yet. Expect rough edges, and send `/gf probe` output if something doesn't work.
