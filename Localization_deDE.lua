@@ -8,6 +8,7 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Auction house open"] = "Auktionshaus offen", ["Auction house closed"] = "Auktionshaus zu",
     ["No opportunities yet. Open the auction house and press Scan."] = "Noch keine Gelegenheiten. Auktionshaus öffnen und Scan drücken.",
     ["The last scan found nothing that meets your filters."] = "Der letzte Scan fand nichts, das deine Filter erfüllt.",
     ["No scan yet. Press Scan."] = "Noch kein Scan. Scan drücken.",

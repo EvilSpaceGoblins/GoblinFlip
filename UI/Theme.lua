@@ -1,4 +1,6 @@
--- Shared look: colours and one card builder, so pages stay consistent.
+-- Shared look: one palette and a few surface builders (flat panels, borders, nav buttons, chips).
+-- Only plain textures and fonts are used, so it works on any client without backdrop templates.
+-- Behaviour widgets (close button, edit boxes, scroll frames, dropdowns) keep Blizzard templates.
 
 local _, GF = ...
 
@@ -6,31 +8,128 @@ GF.UI = GF.UI or {}
 local Theme = {}
 GF.UI.Theme = Theme
 
-Theme.colors = {
-    cardBg = {0.08, 0.08, 0.10, 0.75},
-    good = "|cff55ee55", bad = "|cffee5555", warn = "|cffee9944", muted = "|cff9a9a9a", reset = "|r",
+Theme.c = {
+    bg = {0.035, 0.04, 0.055, 0.97},
+    panel = {0.075, 0.08, 0.10, 0.95},
+    border = {0.17, 0.18, 0.22, 1},
+    accent = {0.90, 0.70, 0.31, 1},
+    accentDim = {0.90, 0.70, 0.31, 0.16},
+    hover = {1, 1, 1, 0.06},
+    text = {0.92, 0.93, 0.95},
+    muted = {0.56, 0.58, 0.64},
 }
-Theme.PAD = 8
+
+-- Inline colour codes for text.
+Theme.colors = {
+    good = "|cff55ee55", bad = "|cffee5555", warn = "|cffee9944", muted = "|cff8f94a3", accent = "|cffe6b34f",
+    text = "|cffeceff3", reset = "|r",
+}
+Theme.PAD = 10
 
 --- Wraps text in a colour code from Theme.colors.
-function Theme.Paint(color, text) return Theme.colors[color] .. text .. Theme.colors.reset end
+function Theme.Paint(color, text) return Theme.colors[color] .. tostring(text) .. Theme.colors.reset end
 
---- A titled dark panel at x, y (from the parent's top-left). Returns the frame; f.title and
---- f.body (a wrapped text area under the title) are ready to use.
+local function rgba(tex, c) tex:SetColorTexture(c[1], c[2], c[3], c[4] or 1) end
+
+--- Solid background filling a frame. Returns the texture.
+function Theme.Fill(frame, color, layer)
+    local tex = frame:CreateTexture(nil, layer or "BACKGROUND")
+    tex:SetAllPoints()
+    rgba(tex, color)
+    return tex
+end
+
+--- One-pixel border drawn with four textures just inside the frame.
+function Theme.Border(frame, color)
+    color = color or Theme.c.border
+    local function line(p1, p2, w, h)
+        local t = frame:CreateTexture(nil, "BORDER")
+        rgba(t, color)
+        t:SetPoint(p1)
+        t:SetPoint(p2)
+        if w then t:SetWidth(w) end
+        if h then t:SetHeight(h) end
+    end
+    line("TOPLEFT", "TOPRIGHT", nil, 1)
+    line("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
+    line("TOPLEFT", "BOTTOMLEFT", 1, nil)
+    line("TOPRIGHT", "BOTTOMRIGHT", 1, nil)
+end
+
+--- A bordered panel with a small muted title. f.title is the title; f.body is a wrapped text area.
 function Theme.Card(parent, x, y, w, h, title)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(w, h)
     f:SetPoint("TOPLEFT", x, y)
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    local c = Theme.colors.cardBg
-    bg:SetColorTexture(c[1], c[2], c[3], c[4])
-    f.title = GF.UI.Widgets.CreateFontString(f, title, "GameFontNormalSmall")
-    f.title:SetPoint("TOPLEFT", Theme.PAD, -6)
+    Theme.Fill(f, Theme.c.panel)
+    Theme.Border(f)
+    f.title = GF.UI.Widgets.CreateFontString(f, title or "", "GameFontNormalSmall")
+    f.title:SetPoint("TOPLEFT", Theme.PAD, -8)
+    f.title:SetTextColor(Theme.c.muted[1], Theme.c.muted[2], Theme.c.muted[3])
     f.body = GF.UI.Widgets.CreateFontString(f, "", "GameFontHighlight")
-    f.body:SetPoint("TOPLEFT", Theme.PAD, -24)
-    f.body:SetPoint("BOTTOMRIGHT", -Theme.PAD, 6)
+    f.body:SetPoint("TOPLEFT", Theme.PAD, -28)
+    f.body:SetPoint("BOTTOMRIGHT", -Theme.PAD, 8)
     f.body:SetJustifyH("LEFT")
     f.body:SetJustifyV("TOP")
     return f
+end
+
+--- A card with a large value line (f.value) and a small line under it (f.sub).
+function Theme.Tile(parent, x, y, w, h, title)
+    local f = Theme.Card(parent, x, y, w, h, title)
+    f.value = GF.UI.Widgets.CreateFontString(f, "", "GameFontNormalHuge")
+    f.value:SetPoint("TOPLEFT", Theme.PAD, -26)
+    f.value:SetTextColor(Theme.c.text[1], Theme.c.text[2], Theme.c.text[3])
+    f.sub = GF.UI.Widgets.CreateFontString(f, "", "GameFontHighlightSmall")
+    f.sub:SetPoint("TOPLEFT", Theme.PAD, -56)
+    f.sub:SetTextColor(Theme.c.muted[1], Theme.c.muted[2], Theme.c.muted[3])
+    return f
+end
+
+--- Marks a nav button or chip active (gold accent) or not.
+function Theme.SetActive(button, active)
+    button.active = active == true
+    if button.accentBar then button.accentBar:SetShown(button.active) end
+    if button.activeBg then button.activeBg:SetShown(button.active) end
+    local c = button.active and Theme.c.accent or Theme.c.text
+    button.label:SetTextColor(c[1], c[2], c[3])
+end
+
+local function flatButton(parent, text, w, h)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w, h)
+    b.hover = b:CreateTexture(nil, "BACKGROUND")
+    b.hover:SetAllPoints()
+    rgba(b.hover, Theme.c.hover)
+    b.hover:Hide()
+    b.activeBg = b:CreateTexture(nil, "BACKGROUND")
+    b.activeBg:SetAllPoints()
+    rgba(b.activeBg, Theme.c.accentDim)
+    b.activeBg:Hide()
+    b.label = GF.UI.Widgets.CreateFontString(b, text, "GameFontHighlight")
+    b:SetScript("OnEnter", function(self) self.hover:Show() end)
+    b:SetScript("OnLeave", function(self) self.hover:Hide() end)
+    b.SetLabel = function(self, t) self.label:SetText(t) end
+    return b
+end
+
+--- Left navigation entry: label on the left, gold bar on the left edge when active.
+function Theme.NavButton(parent, text, w, h)
+    local b = flatButton(parent, text, w, h)
+    b.label:SetPoint("LEFT", 18, 0)
+    b.accentBar = b:CreateTexture(nil, "ARTWORK")
+    rgba(b.accentBar, Theme.c.accent)
+    b.accentBar:SetWidth(3)
+    b.accentBar:SetPoint("TOPLEFT")
+    b.accentBar:SetPoint("BOTTOMLEFT")
+    b.accentBar:Hide()
+    return b
+end
+
+--- Small centred toggle such as the 7d / 30d range chips.
+function Theme.Chip(parent, text, w, h)
+    local b = flatButton(parent, text, w, h or 22)
+    b.label:SetPoint("CENTER")
+    Theme.Border(b)
+    return b
 end
