@@ -101,7 +101,7 @@ jobs:
           unzip -l "$zip" | grep -q 'GoblinFlip/Domain/Inventory.lua'
           unzip -l "$zip" | grep -q 'GoblinFlip/UI/Overview.lua'
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: GoblinFlip
           path: dist/GoblinFlip.zip
