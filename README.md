@@ -1,149 +1,55 @@
 # GoblinFlip
 
-### Buy low. Vendor smart. Know your numbers.
+Auction house flips and gold tracking for WoW Forever (Classic). It finds auctions that sell for more to a vendor than they cost, estimates disenchant value, works out what your recipes earn, and keeps track of your gold across characters.
 
-Find auction-house vendor flips, compare disenchant estimates, and track what you actually earn on **WoW Forever**.
+Status: the tests pass against a mock client, but most of it has not been run in the real game yet. Expect rough edges, and send `/gf probe` output if something doesn't work.
 
-![Version](https://img.shields.io/badge/version-0.7.0-e6b450)
-![Target client](https://img.shields.io/badge/target-WoW_Forever_1.60.1-1488cc)
-![Interface](https://img.shields.io/badge/interface-16001-555555)
-![Lua](https://img.shields.io/badge/Lua-addon-2c2d72)
-![Locales](https://img.shields.io/badge/locales-English_%2F_German-679b45)
+## Install
 
-[Quick start](#quick-start) · [Features](#what-it-does) · [Providers](#providers--dependencies) · [Commands](#commands) · [Development](#development)
+Download `GoblinFlip.zip` from the [latest release](../../releases/latest) and unzip it into `Interface/AddOns/`, so that `Interface/AddOns/GoblinFlip/GoblinFlip.toc` exists. Log in and type `/gf`.
 
-## TL;DR
+Nothing else is required. Auctionator, TSM and DisenchantBuddy are used if you have them installed.
 
-**Scan the auction house → find a margin → review the live price → confirm a purchase → track the outcome.**
+## What's in it
 
-GoblinFlip compares whole-auction buyouts with vendor proceeds or disenchant estimates. It gives you filters, spending limits, a transaction ledger, and a resumable setup guide. Every purchase needs your confirmation.
+- **Overview**: gold over time, income per day, gold per character, best craft, what to sell.
+- **Opportunities**: scan the AH, see which auctions beat the vendor price, review the live price, buy. Every purchase needs a click to confirm and respects your budget limits.
+- **Crafting**: profit for every recipe your characters know, with the cheapest way to get the materials. It uses what you already own on any character (bags, bank, mail) and tells you what to send and what to buy. Also lists everything you own that is worth selling.
+- **Farm**: start a session, and GoblinFlip tracks what you loot. Each item is valued as raw sale or as crafting material, so you see gold per hour including the crafting side. Comes with a small HUD.
+- **Characters**: gold, item value and data age per character. Export and import text to link a second account.
+- **Ledger and History**: your purchases and sales, and saved scans.
+- **Prices**: your own AH scan is the base. Auctionator and TSM are added as fallbacks if installed. `/gf pricecheck` shows where a price comes from and flags old or doubtful data.
 
-> **Release status:** 0.7.0 includes startup, UI, calculation, and recovery repairs. Automated mock tests pass; compatibility and layout still need verification in the actual Forever client. Commodity purchasing is currently unavailable.
-
-## What it does
-
-| Feature | What you get |
-| --- | --- |
-| **Vendor flips** | Find auctions whose vendor value exceeds their whole-lot buyout. |
-| **Disenchant estimates** | Compare expected material value, with provider and stale-data indicators. |
-| **Profit filters** | Narrow results by profit, ROI, quality, and search text. |
-| **Live purchase review** | Recheck a quote against your funds, limits, market, and quote expiry. |
-| **Spending controls** | Set a per-purchase maximum and a session budget. |
-| **Transaction ledger** | Record purchases, partial receipts, actual proceeds, and manual corrections. |
-| **Scan history** | Browse saved snapshots without turning old results into live purchase offers. |
-| **First-run setup** | Choose a provider, check dependencies, and configure safeguards. |
-| **Flexible workspace** | Use an auction-house tab or a separate window, with minimap access. |
-
-## Quick start
-
-### 1. Install
-
-Extract the release ZIP into your WoW installation so this file exists:
-
-```text
-Interface/AddOns/GoblinFlip/GoblinFlip.toc
-```
-
-Enable **GoblinFlip** in the addon list and log in. Required libraries are bundled.
-
-### 2. Run setup
-
-Setup opens on first login. You can skip it and resume at any time:
-
-```text
-/gf setup
-```
-
-Choose **Auctionator** or **Native** as your scan provider, review feature health, and set your spending limits. Setup accepts amounts such as `1g 20s`; regular Settings money fields are labelled in gold. **Zero budget or purchase limit means unlimited.**
-
-### 3. Scan and review
-
-1. Visit an auction house and check the detected market. Use the market override in Settings if necessary.
-2. With **Auctionator**, manually click its **Get All** action. With **Native**, click **Scan** in GoblinFlip.
-3. Select an opportunity and review its fresh quote.
-4. Click **Review purchase**, then **Confirm purchase**.
-5. Check the result in-game and resolve any uncertain transaction in **Ledger**.
-
-Use `/gf` to open the workspace. The minimap icon opens it too; right-click the icon for navigation. Window preference and scan provider are separate settings.
-
-## Providers & dependencies
-
-| Component | Required? | Purpose |
-| --- | --- | --- |
-| **Bundled libraries** | Included | UI integration, callbacks, and minimap access. |
-| **Auctionator** | Optional | Full-scan data through its supported event-bus contract. Start **Get All** yourself. |
-| **Native auction API** | Alternative scan provider | Requires working replicate APIs and events in your client. |
-| **DisenchantBuddy** | Optional | Disenchant values through `API.v1.GetAverageDisenchantValueByItemID`. |
-
-Open **Health / setup** for feature status, recovery steps, and **Recheck**. Where client APIs allow, it distinguishes missing, disabled, unloaded, and incompatible addons. Vendor flips do not require DisenchantBuddy.
-
-Library provenance and licenses are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
-
-## How the numbers work
-
-```text
-Vendor proceeds = quantity × vendor unit price
-Profit          = proceeds − whole-lot buyout
-ROI             = profit ÷ buyout × 100
-```
-
-**Example:** 20 items worth 375 copper each have a vendor value of 7,500 copper. At a 5,000 copper buyout, that is **25 silver profit** and **50% ROI**.
-
-Disenchant results are estimates. Provider net values remain net; gross values have fees deducted once. Internal material prices are illustrative, marked stale, and cannot authorize purchases. Server-specific material values and probabilities still need independent validation.
-
-### Default safeguards
-
-| Setting | Default |
-| --- | --- |
-| Minimum profit | **1 silver** |
-| Minimum ROI | **0%** |
-| Maximum per purchase | **2 gold** |
-| Session budget | **20 gold** |
-| Live quote lifetime | **10 seconds** |
-
-Before submission, GoblinFlip checks the current quote, funds, market, expiry, filters, and spending limits again. Transaction costs use whole copper; fractional expected values are rounded for display.
-
-## Ledger & recovery
-
-A money decrease alone cannot prove which auction was purchased. If no reliable confirmation arrives, the transaction becomes **uncertain** after the timeout.
-
-Verify the outcome in-game, then choose **Verify bought** or **Verify failed** in Ledger. Unresolved transactions survive reloads and block further purchases and budget/data resets. Confirmed spend is charged once.
-
-The ledger also supports manual entries, partial receipts, actual proceeds, and reversal of the most recent disposal after a verified buyback or refund. Mail and merchant observations do not automatically credit items or profit. Newer or invalid saved-data schemas preserve the original data and disable trading and saving.
-
-## Current limits
-
-- **Commodity purchases are disabled.** Quantity-based commodity orders need their own price-confirmation flow, which this release does not implement.
-- **Internal disenchant tables are illustrative.** They are useful for inspection, but cannot be used to buy.
-- **Purchase outcomes can require manual verification.** General money events are insufficient evidence.
-- **Actual client testing is still required.** Mock tests cannot prove Forever API compatibility or visual layout.
+The window opens as a tab in the auction house or on its own. There is also an entry in ESC > Options > AddOns.
 
 ## Commands
 
-| Command | Action |
+| Command | |
 | --- | --- |
-| `/gf` | Open opportunities |
-| `/gf setup` | Resume setup |
-| `/gf health` | Refresh feature health |
-| `/gf scan` | Request the selected scan provider |
-| `/gf settings` | Open settings |
-| `/gf settings scanProvider native` | Select the native provider |
-| `/gf settings minProfit 100` | Set minimum profit to 100 copper |
-| `/gf standalone` | Toggle the separate window |
-| `/gf diagnostics` | Print diagnostics |
-| `/gf budget` | Reset the budget when no outcomes are pending |
-| `/gf reset` | Confirm removal of saved addon data |
+| `/gf` | open the window |
+| `/gf scan` | scan the AH |
+| `/gf farm start [name]`, `stop`, `hud` | farm sessions |
+| `/gf pricecheck [itemId]` | check price sources |
+| `/gf config` | open the AddOns settings entry |
+| `/gf setup` | run the setup guide again |
+| `/gf probe [itemId]` | report which game APIs this client has |
+| `/gf health` | check optional addons |
+
+## Things to know
+
+- The crafting and inventory parts only know about characters you have logged in on. Open each profession once so its recipes are saved, and open your bank and mailbox once.
+- Commodity purchases are disabled.
+- Disenchant numbers are estimates. The built-in material prices are not reliable enough to buy on.
+- If a purchase can't be confirmed, it's marked uncertain. Check in game and resolve it in the Ledger.
 
 ## Development
-
-Run from the repository root:
 
 ```sh
 lua Tests/run.lua
 GF_TEST_LOCALE=deDE lua Tests/run.lua
-python3 scripts/package.py
+python3 scripts/package.py   # writes dist/GoblinFlip.zip
 ```
 
-The dependency-free mock suite covers TOC loading, setup, workspace construction, scan payloads, purchase review and confirmation, recovery, calculations, ledger behavior, and saved-data protection. CI is configured for Lua 5.1 and 5.4, syntax checks, and packaging.
+Releases: run the Release workflow from the Actions tab. It picks the next version (or takes one you type), updates the TOC, tags, builds `GoblinFlip.zip` and publishes it.
 
-The package script creates `dist/GoblinFlip.zip` (folder `GoblinFlip/` inside, no version in the name). Before distribution, follow the [implementation notes and in-game checklist](docs/IMPLEMENTATION.md) with and without the intended optional addons.
+Bundled libraries are listed in [THIRD_PARTY.md](THIRD_PARTY.md). Design notes are in `docs/`.
