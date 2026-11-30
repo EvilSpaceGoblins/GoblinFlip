@@ -61,6 +61,13 @@ local RANGES = {7, 30, 90, 365}
 
 function Overview.Refresh()
     if not Overview.frame then return end
+    -- first open should already show data: take today's gold and a bag scan if none was taken in the last minute
+    local now = GF.App:Now()
+    if not Overview.lastCapture or now - Overview.lastCapture > 60 then
+        Overview.lastCapture = now
+        if GF.Inventory and GF.Inventory.Scan then pcall(GF.Inventory.Scan, "bags") end
+        pcall(GF.App.RecordWealth, GF.App)
+    end
     local o = GF.App:GetOverview(Overview.range)
     local t = Overview.Format(o)
     local last = o.series[#o.series]
@@ -107,6 +114,16 @@ function Overview.Refresh()
     Overview.sellTile.body:SetText(t.topSell)
     Overview.sellTile.title:SetText(GF.L["Sell from my account"] .. "  " .. t.sell)
     Overview.craftCard.body:SetText(t.craft .. "     " .. Theme.Paint("muted", t.health))
+
+    local status = GF.App:GetDataStatus()
+    for i, item in ipairs(status.items) do
+        local mark = item.ok and Theme.Paint("good", "●") or Theme.Paint("bad", "○")
+        Overview.dots[i]:SetText(string.format("%s %s", mark, item.label))
+    end
+    Overview.hint:SetText(Theme.Paint("muted", status.hint))
+    local pro = GF.Professions or {}
+    Overview.indexButton:SetText(pro.auto == "running" and GF.L["Indexing..."] or GF.L["Index professions"])
+    Overview.indexButton:SetEnabled(pro.auto ~= "running")
 end
 
 function Overview.Create(parent)
@@ -149,8 +166,8 @@ function Overview.Create(parent)
     Overview.incomeChart:SetPoint("TOPLEFT", 10, -84)
     Overview.incomeChart:SetSize(380, 82)
 
-    local chars = Theme.Card(f, 6, -306, 340, 214, GF.L["Gold per character"])
-    for i = 1, 7 do
+    local chars = Theme.Card(f, 6, -306, 340, 190, GF.L["Gold per character"])
+    for i = 1, 6 do
         local row = {}
         row.name = W.CreateFontString(chars, "", "GameFontHighlightSmall")
         row.name:SetPoint("TOPLEFT", 10, -32 - (i - 1) * 24)
@@ -167,7 +184,7 @@ function Overview.Create(parent)
     Overview.charEmpty = W.CreateFontString(chars, Theme.Paint("muted", GF.L["Log in on each character once."]), "GameFontHighlightSmall")
     Overview.charEmpty:SetPoint("TOPLEFT", 10, -34)
 
-    local heat = Theme.Card(f, 354, -306, 340, 214, GF.L["Daily net income, 13 weeks"])
+    local heat = Theme.Card(f, 354, -306, 340, 190, GF.L["Daily net income, 13 weeks"])
     Overview.heat = CreateFrame("Frame", nil, heat)
     Overview.heat:SetPoint("TOPLEFT", 10, -32)
     Overview.heat:SetSize(13 * 16, 7 * 16)
@@ -176,10 +193,32 @@ function Overview.Create(parent)
     Overview.records:SetWidth(320)
     Overview.records:SetJustifyH("LEFT")
 
-    Overview.sellTile = Theme.Card(f, 702, -306, 352, 214, GF.L["Sell from my account"])
+    Overview.sellTile = Theme.Card(f, 702, -306, 352, 190, GF.L["Sell from my account"])
 
-    Overview.craftCard = Theme.Card(f, 6, -528, 1048, 50, GF.L["Best craft now"])
-    Overview.craftCard.body:SetPoint("TOPLEFT", 10, -26)
+    -- data strip: which sources have data, one line on what is missing, and the two fix buttons
+    local strip = Theme.Card(f, 6, -504, 1048, 46, GF.L["Data"])
+    Overview.strip = strip
+    Overview.dots = {}
+    for i = 1, 5 do
+        local fs = W.CreateFontString(strip, "", "GameFontHighlightSmall")
+        fs:SetPoint("TOPLEFT", 10 + (i - 1) * 150, -22)
+        Overview.dots[i] = fs
+    end
+    Overview.hint = W.CreateFontString(strip, "", "GameFontHighlightSmall")
+    Overview.hint:SetPoint("TOPLEFT", 770, -8)
+    Overview.hint:SetWidth(270)
+    Overview.hint:SetJustifyH("LEFT")
+    Overview.indexButton = W.CreateButton(f, GF.L["Index professions"], 150, 22)
+    Overview.indexButton:SetPoint("TOPLEFT", 1054 - 330, -556)
+    Overview.indexButton:SetScript("OnClick", function()
+        local ok, reason = GF.App:IndexProfessions()
+        if not ok then GF.Util.Print(GF.App:ReasonText(reason)) end
+        Overview.Refresh()
+    end)
+    Overview.craftCard = Theme.Card(f, 6, -556, 700, 36, GF.L["Best craft now"])
+    Overview.craftCard.title:ClearAllPoints()
+    Overview.craftCard.title:SetPoint("TOPLEFT", 10, -4)
+    Overview.craftCard.body:SetPoint("TOPLEFT", 10, -16)
 
     Overview.Refresh()
     return f

@@ -27,6 +27,8 @@ local COMMANDS = {
             print("  /gf help        - " .. GF.L["Show this help"])
             print("  /gf settings    - " .. GF.L["Open settings panel"])
             print("  /gf farm        - " .. GF.L["Farm sessions: start [name], stop, hud"])
+            print("  /gf index       - " .. GF.L["Index all professions automatically"])
+            print("  /gf status      - " .. GF.L["Show which data sources have data"])
             print("  /gf minimap     - " .. GF.L["Minimap icon: show, hide, reset"])
             print("  /gf config      - " .. GF.L["Open the AddOns settings entry"])
             print("  /gf budget      - " .. GF.L["Reset session budget"])
@@ -72,6 +74,23 @@ local COMMANDS = {
             end
         end,
         help = GF.L["Farm sessions: start [name], stop, hud"],
+    },
+    index = {
+        func = function()
+            local ok, reason = GF.App:IndexProfessions()
+            GF.Util.Print(ok and GF.L["Indexing your professions. Windows open and close briefly."] or GF.App:ReasonText(reason))
+        end,
+        help = GF.L["Index all professions automatically"],
+    },
+    status = {
+        func = function()
+            for _, item in ipairs(GF.App:GetDataStatus().items) do
+                GF.Util.Print(string.format("  %s %s: %s", item.ok and "OK " or "-- ", item.label, item.detail))
+            end
+            local pro = GF.Professions or {}
+            GF.Util.Print(string.format("  professions: read %s, auto %s (%d read)", tostring(pro.status), tostring(pro.auto), pro.autoCount or 0))
+        end,
+        help = GF.L["Show which data sources have data"],
     },
     minimap = {
         func = function(args)

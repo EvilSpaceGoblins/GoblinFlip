@@ -8,6 +8,22 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Gold history"] = "Goldverlauf", ["%d days recorded"] = "%d Tage erfasst", ["none yet"] = "noch keine", ["Inventory"] = "Inventar",
+    ["not seen"] = "nicht gesehen", ["not scanned"] = "nicht gelesen", ["Recipes"] = "Rezepte",
+    ["%d on this character, %d characters"] = "%d auf diesem Charakter, %d Charaktere", ["none saved"] = "keine gespeichert",
+    ["Prices"] = "Preise", ["%d items, %s old"] = "%d Gegenstände, %s alt", ["no scan yet"] = "noch kein Scan",
+    ["Auction house"] = "Auktionshaus", ["open"] = "offen", ["closed"] = "zu", ["Data"] = "Daten",
+    ["Gold history starts with your next login or the first time you open this page."] = "Der Goldverlauf beginnt mit dem nächsten Login oder dem ersten Öffnen dieser Seite.",
+    ["Bags are read automatically. Open your bank and mailbox once to include them."] = "Taschen werden automatisch gelesen. Bank und Briefkasten einmal öffnen, um sie einzubeziehen.",
+    ["Press Index professions, or open each profession window once."] = "Berufe indizieren drücken oder jedes Berufsfenster einmal öffnen.",
+    ["Open the auction house and press Scan to get prices."] = "Auktionshaus öffnen und Scan drücken, um Preise zu holen.",
+    ["Index professions"] = "Berufe indizieren", ["Indexing..."] = "Indiziere...",
+    ["This client cannot open professions by itself. Open each profession window once."] = "Dieser Client kann Berufe nicht selbst öffnen. Jedes Berufsfenster einmal öffnen.",
+    ["Not while in combat."] = "Nicht im Kampf.", ["Indexing is already running."] = "Die Indizierung läuft bereits.",
+    ["No professions found on this character."] = "Keine Berufe auf diesem Charakter gefunden.",
+    ["Indexing your professions. Windows open and close briefly."] = "Berufe werden indiziert. Fenster öffnen und schließen sich kurz.",
+    ["Index all professions automatically"] = "Alle Berufe automatisch indizieren",
+    ["Show which data sources have data"] = "Zeigen, welche Datenquellen Daten haben",
     ["All recipes"] = "Alle Rezepte", ["Profitable"] = "Profitabel", ["What I can sell"] = "Was ich verkaufen kann",
     ["use from"] = "nutze aus", ["send from"] = "sende von", ["BUY"] = "KAUF", ["sells via"] = "verkauft über",
     ["AH value"] = "AH-Wert", ["NPC value"] = "NPC-Wert", ["vs selling mats"] = "ggü. Mats verkaufen",

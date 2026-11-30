@@ -38,6 +38,7 @@ local DEFAULTS = {
     cooldownHint = 900,
     ahCutPercent = 5,
     priceSources = {"scan"},
+    autoIndexProfessions = true,
     soundFile = "Sound\\Interface\\AuctionWindowOpen.wav",
     minimapIcon = {
         hide = false,
@@ -96,6 +97,7 @@ local BOOLEAN_KEYS = {
     showFlipTooltip = true,
     showFlipContextMenu = true,
     standaloneMode = true,
+    autoIndexProfessions = true,
 }
 
 local PERCENT_KEYS = {

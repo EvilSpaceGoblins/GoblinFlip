@@ -850,6 +850,103 @@ test("crafting page: search, sell mode, selection and detail pane", function()
     V.sortKey, V.desc = "profit", true
     assert(ok, err)
 end)
+test("profession reader: modern API keeps names and learned recipes only; legacy API works without it", function()
+    local P = GF.Professions
+    local saved = {_G.C_TradeSkillUI, _G.GetNumTradeSkills, _G.GetTradeSkillInfo, _G.GetTradeSkillItemLink,
+        _G.GetTradeSkillNumReagents, _G.GetTradeSkillReagentInfo, _G.GetTradeSkillReagentItemLink,
+        _G.GetTradeSkillNumMade, _G.GetTradeSkillRecipeLink, GF.CharDB}
+    GF.CharDB = GF.Settings.db
+    local key = GF.Settings.GetCharacterKey()
+    local ok, err = pcall(function()
+        _G.C_TradeSkillUI = {
+            GetAllRecipeIDs = function() return {11, 12} end,
+            GetRecipeInfo = function(id) return {name = id == 11 and "Known" or "Unknown", learned = id == 11} end,
+            GetRecipeSchematic = function() return {outputItemID = 500, quantityMin = 1, reagentSlotSchematics = {
+                {quantityRequired = 2, reagentType = 1, reagents = {{itemID = 600}}},
+                {quantityRequired = 1, reagentType = 0, reagents = {{itemID = 601}}}}} end,
+        }
+        GF.CharDB.characters = {}
+        local saved1 = P.Read(); eq(saved1, 1)
+        local r = GF.CharDB.characters[key].recipes
+        eq(r[11].name, "Known"); eq(r[12], nil); eq(#r[11].reagents, 1)
+        -- legacy API
+        _G.C_TradeSkillUI = nil
+        _G.GetNumTradeSkills = function() return 3 end
+        _G.GetTradeSkillInfo = function(i) if i == 1 then return "Weapons", "header" end return "Bar " .. i, "optimal" end
+        _G.GetTradeSkillItemLink = function(i) return "|Hitem:70" .. i .. ":0|h[x]|h" end
+        _G.GetTradeSkillNumReagents = function() return 1 end
+        _G.GetTradeSkillReagentInfo = function() return "ore", 1, 3 end
+        _G.GetTradeSkillReagentItemLink = function() return "|Hitem:800:0|h[ore]|h" end
+        _G.GetTradeSkillNumMade = function() return 2, 2 end
+        _G.GetTradeSkillRecipeLink = function(i) return "|Henchant:90" .. i .. "|h[x]|h" end
+        GF.CharDB.characters = {}
+        eq(P.Read(), 2)
+        local lr = GF.CharDB.characters[key].recipes
+        eq(lr[902].name, "Bar 2"); eq(lr[902].outputItemId, 702); eq(lr[902].outputQty, 2); eq(lr[902].reagents[1].itemId, 800)
+        _G.GetNumTradeSkills = nil
+        local _, _, status = P.Read(); eq(status, "no_api")
+    end)
+    _G.C_TradeSkillUI, _G.GetNumTradeSkills, _G.GetTradeSkillInfo, _G.GetTradeSkillItemLink = saved[1], saved[2], saved[3], saved[4]
+    _G.GetTradeSkillNumReagents, _G.GetTradeSkillReagentInfo, _G.GetTradeSkillReagentItemLink = saved[5], saved[6], saved[7]
+    _G.GetTradeSkillNumMade, _G.GetTradeSkillRecipeLink, GF.CharDB = saved[8], saved[9], saved[10]
+    assert(ok, err)
+end)
+test("automatic indexing opens each profession, reads and closes it", function()
+    local P = GF.Professions
+    local saved = {_G.C_TradeSkillUI, _G.GetProfessions, _G.GetProfessionInfo, _G.C_Timer, GF.CharDB, _G.InCombatLockdown}
+    GF.CharDB = GF.Settings.db
+    GF.CharDB.characters = {}
+    local opened, closed, timers = {}, 0, {}
+    local ok, err = pcall(function()
+        _G.InCombatLockdown = function() return false end
+        _G.GetProfessions = function() return 1, 2 end
+        _G.GetProfessionInfo = function(i) return "P", 0, 1, 1, 1, 0, i == 1 and 164 or 333 end
+        _G.C_Timer = {After = function(_, fn) timers[#timers + 1] = fn end}
+        _G.C_TradeSkillUI = {
+            OpenTradeSkill = function(line) opened[#opened + 1] = line end,
+            CloseTradeSkill = function() closed = closed + 1 end,
+            GetAllRecipeIDs = function() return {1} end,
+            GetRecipeSchematic = function() return {outputItemID = 9, reagentSlotSchematics = {{quantityRequired = 1, reagents = {{itemID = 8}}}}} end,
+        }
+        P.auto = "idle"
+        assert(P.IndexAll())
+        local again, reason = P.IndexAll(); eq(again, false); eq(reason, "running")
+        eq(#opened, 1); eq(opened[1], 164)
+        timers[1]()                          -- first profession read and closed, second opens
+        eq(#opened, 2); eq(opened[2], 333)
+        timers[2]()
+        eq(closed, 2); eq(P.auto, "done"); eq(P.autoCount, 2)
+        _G.InCombatLockdown = function() return true end
+        local blocked, why = P.IndexAll(); eq(blocked, false); eq(why, "combat")
+        _G.InCombatLockdown = function() return false end
+        _G.C_TradeSkillUI.OpenTradeSkill = nil
+        local u, w = P.IndexAll(); eq(u, false); eq(w, "unsupported")
+    end)
+    _G.C_TradeSkillUI, _G.GetProfessions, _G.GetProfessionInfo, _G.C_Timer, GF.CharDB, _G.InCombatLockdown = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
+    P.auto = "idle"
+    assert(ok, err)
+end)
+test("data status reports what is missing and what fixes it", function()
+    local app = GF.App
+    local saved = GF.CharDB
+    GF.CharDB = {characters = {}}
+    local ok, err = pcall(function()
+        local s = app:GetDataStatus()
+        eq(#s.items, 5)
+        for i = 1, 4 do assert(not s.items[i].ok, s.items[i].id .. " should be missing") end
+        assert(s.hint ~= "")
+        local key = GF.Settings.GetCharacterKey()
+        GF.Domain.Wealth.Record(GF.CharDB, key, {gold = 5}, app:Now())
+        GF.Domain.Inventory.Set(GF.CharDB, key, "bags", {[1] = 1}, app:Now())
+        local s2 = app:GetDataStatus()
+        assert(s2.items[1].ok and s2.items[2].ok and not s2.items[3].ok)
+        assert(s2.hint:find("Index professions", 1, true) or s2.hint:find("Berufe", 1, true) or s2.hint:find("recipe", 1, true))
+        SlashCmdList.GOBLINFLIP("status")
+        GF.UI.SelectPage("overview"); GF.UI.Overview.Refresh()
+    end)
+    GF.CharDB = saved
+    assert(ok, err)
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

@@ -1303,6 +1303,66 @@ function App:ImportLink(text)
     return true, result
 end
 
+--- Which data sources have data, for the Overview strip and /gf status. Each item is
+--- {id, label, ok, detail}; hint explains the first missing one and what fixes it.
+function App:GetDataStatus()
+    local db, key, now = GF.CharDB or {}, GF.Settings.GetCharacterKey(), nowOf()
+    local entry = db.characters and db.characters[key] or {}
+    local function age(at)
+        if not at or at <= 0 then return nil end
+        local s = math.max(0, now - at)
+        if s < 3600 then return math.floor(s / 60) .. "m" end
+        if s < 86400 then return math.floor(s / 3600) .. "h" end
+        return math.floor(s / 86400) .. "d"
+    end
+    local items = {}
+    local points = #(entry.wealth or {})
+    items[#items + 1] = {id = "wealth", label = GF.L["Gold history"], ok = points > 0,
+        detail = points > 0 and string.format(GF.L["%d days recorded"], points) or GF.L["none yet"]}
+    local inv = entry.inventory or {}
+    local bagsAge = inv.bags and age(inv.bags.at)
+    items[#items + 1] = {id = "inventory", label = GF.L["Inventory"], ok = inv.bags ~= nil,
+        detail = inv.bags and string.format("%s %s, %s %s, %s %s", GF.L["bags"], bagsAge or "-", GF.L["bank"],
+            (inv.bank and age(inv.bank.at)) or GF.L["not seen"], GF.L["mail"], (inv.mail and age(inv.mail.at)) or GF.L["not seen"])
+            or GF.L["not scanned"]}
+    local recipes, chars = 0, 0
+    for _ in pairs(entry.recipes or {}) do recipes = recipes + 1 end
+    for _, e in pairs(db.characters or {}) do if e.recipes and next(e.recipes) then chars = chars + 1 end end
+    items[#items + 1] = {id = "recipes", label = GF.L["Recipes"], ok = recipes > 0,
+        detail = recipes > 0 and string.format(GF.L["%d on this character, %d characters"], recipes, chars) or GF.L["none saved"]}
+    local snap = GF.Settings.db and GF.Settings.db.priceSnapshot
+    local priced = snap and snap.items and next(snap.items) ~= nil
+    items[#items + 1] = {id = "prices", label = GF.L["Prices"], ok = priced == true,
+        detail = priced and string.format(GF.L["%d items, %s old"], self:CountSnapshot(snap), age(snap.observedAt) or "?")
+            or GF.L["no scan yet"]}
+    local open = self:IsAuctionHouseOpen()
+    items[#items + 1] = {id = "ah", label = GF.L["Auction house"], ok = open,
+        detail = open and GF.L["open"] or GF.L["closed"]}
+
+    local hint = ""
+    local pro = GF.Professions or {}
+    for _, item in ipairs(items) do
+        if not item.ok and item.id ~= "ah" then
+            if item.id == "wealth" then hint = GF.L["Gold history starts with your next login or the first time you open this page."]
+            elseif item.id == "inventory" then hint = GF.L["Bags are read automatically. Open your bank and mailbox once to include them."]
+            elseif item.id == "recipes" then
+                hint = pro.status == "no_api" and GF.L["This client does not expose the recipe API. Run /gf probe."]
+                    or GF.L["Press Index professions, or open each profession window once."]
+            elseif item.id == "prices" then hint = GF.L["Open the auction house and press Scan to get prices."] end
+            break
+        end
+    end
+    return {items = items, hint = hint}
+end
+
+--- Starts automatic profession indexing. Returns false, reason when it cannot.
+function App:IndexProfessions()
+    if not (GF.Professions and GF.Professions.IndexAll) then return false, "unavailable" end
+    local ok, reason = GF.Professions.IndexAll()
+    notify("index")
+    return ok, reason
+end
+
 function App:GetView()
     local rows = self:GetRows()
     local metrics = GF.Domain.ProfitEngine.Metrics(rows, {
@@ -1612,6 +1672,10 @@ function App:ReasonText(reason)
         link_checksum = GF.L["The link text is damaged or incomplete."],
         link_empty = GF.L["Paste the link text first."],
         link_version = GF.L["This link text is from an unknown version."],
+        unsupported = GF.L["This client cannot open professions by itself. Open each profession window once."],
+        combat = GF.L["Not while in combat."],
+        running = GF.L["Indexing is already running."],
+        no_professions = GF.L["No professions found on this character."],
         farm_running = GF.L["A farm session is already running."],
         farm_not_running = GF.L["No farm session is running."],
         farm_unavailable = GF.L["Bag reading is not available on this client."],
