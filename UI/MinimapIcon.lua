@@ -64,11 +64,96 @@ function MinimapIcon.Initialize()
         }
     end
 
-    -- Register with LibDBIcon
-    libDBIcon:Register("GoblinFlip", MinimapIcon.ldb, GF.Settings.db.minimapIcon)
-    MinimapIcon.icon = libDBIcon:GetMinimapButton("GoblinFlip")
+    -- Register with LibDBIcon; if that fails for any reason, draw our own button instead.
+    local ok, err = pcall(libDBIcon.Register, libDBIcon, "GoblinFlip", MinimapIcon.ldb, GF.Settings.db.minimapIcon)
+    if ok then
+        MinimapIcon.icon = libDBIcon:GetMinimapButton("GoblinFlip")
+    else
+        MinimapIcon.error = tostring(err)
+        MinimapIcon.CreateFallback()
+    end
 
     if GF.Debug and GF.Debug.Log then GF.Debug:Log("Minimap icon initialized") end
+end
+
+--- Plain minimap button without any library: left-click toggles the window, right-click the menu,
+--- drag moves it around the minimap edge.
+function MinimapIcon.CreateFallback()
+    if MinimapIcon.icon or not _G.Minimap then return end
+    local db = GF.Settings.db.minimapIcon
+    local b = CreateFrame("Button", "GoblinFlipMinimapFallback", Minimap)
+    b:SetSize(31, 31)
+    b:SetFrameStrata("MEDIUM")
+    b:SetFrameLevel(8)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    local overlay = b:CreateTexture(nil, "OVERLAY")
+    overlay:SetSize(53, 53)
+    overlay:SetPoint("TOPLEFT", 0, 0)
+    overlay:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(20, 20)
+    icon:SetPoint("CENTER", 1, -1)
+    icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_02")
+    local function place()
+        local angle = math.rad(db.minimapPos or 225)
+        b:ClearAllPoints()
+        b:SetPoint("CENTER", Minimap, "CENTER", (db.radius or 80) * math.cos(angle), (db.radius or 80) * math.sin(angle))
+    end
+    b:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then MinimapIcon.ShowDropdown() else MinimapIcon.ToggleMainWindow() end
+    end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        MinimapIcon.BuildTooltip(GameTooltip)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnDragStart", function(self)
+        if db.lock then return end
+        self:SetScript("OnUpdate", function()
+            local mx, my = Minimap:GetCenter()
+            local scale = Minimap:GetEffectiveScale()
+            local cx, cy = GetCursorPosition()
+            db.minimapPos = math.deg(math.atan2(cy / scale - my, cx / scale - mx)) % 360
+            place()
+        end)
+    end)
+    b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+    place()
+    if db.hide then b:Hide() else b:Show() end
+    MinimapIcon.icon = b
+    MinimapIcon.fallback = true
+end
+
+--- Puts the icon back: visible, default position. Returns a one-line state report.
+function MinimapIcon.Reset()
+    local db = GF.Settings.db.minimapIcon
+    db.hide, db.minimapPos, db.lock = false, 225, false
+    local lib = LibStub:GetLibrary("LibDBIcon-1.0", true)
+    if lib and not MinimapIcon.fallback then
+        pcall(lib.Hide, lib, "GoblinFlip")
+        pcall(lib.Show, lib, "GoblinFlip")
+        local button = lib:GetMinimapButton("GoblinFlip")
+        if button then pcall(lib.Refresh, lib, "GoblinFlip", db) end
+    elseif MinimapIcon.icon then
+        MinimapIcon.icon:Show()
+    end
+    return MinimapIcon.Status()
+end
+
+function MinimapIcon.Status()
+    local lib = LibStub:GetLibrary("LibDBIcon-1.0", true)
+    local shown = MinimapIcon.icon and MinimapIcon.icon:IsShown()
+    return string.format("minimap icon: library %s, button %s%s, hidden by setting: %s%s",
+        lib and "found" or "missing", MinimapIcon.icon and "created" or "NOT created",
+        MinimapIcon.fallback and " (fallback)" or "", tostring(GF.Settings.db.minimapIcon.hide == true),
+        shown and ", shown" or ", not shown") .. (MinimapIcon.error and (" | error: " .. MinimapIcon.error) or "")
+end
+
+-- Addon Compartment entry (the addon list button next to the minimap), named in the TOC.
+function _G.GoblinFlip_OnAddonCompartmentClick()
+    if GF.UI and GF.UI.Toggle then GF.UI.Toggle() end
 end
 
 function MinimapIcon.BuildTooltip(tt)
@@ -169,7 +254,7 @@ function MinimapIcon.ShowDropdown()
     ToggleDropDownMenu(1, nil, dropdown, "cursor", 0, 0)
 end
 
-function MinimapIcon.ToggleMainWindow() GF.UI.Standalone.Toggle() end
+function MinimapIcon.ToggleMainWindow() GF.UI.Toggle() end
 function MinimapIcon.ShowLedger() GF.UI.Open("ledger") end
 function MinimapIcon.ShowHistory() GF.UI.Open("history") end
 

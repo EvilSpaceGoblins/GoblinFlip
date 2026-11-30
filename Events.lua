@@ -360,9 +360,7 @@ function App:HandleEvent(event, ...)
         self:CheckDependencies()
         self:DetectMarket(true)
         -- Legacy event fallback
-        if GF.UI and GF.UI.AttachToAuctionHouse then
-            if settingValue("standaloneMode", false) then GF.UI.Standalone.Show() else GF.UI.AttachToAuctionHouse() end
-        end
+        self:OnAuctionHouseOpened()
         -- Re-check dependencies after AH opens (Auctionator may have loaded late)
         App:After(1, function() App:CheckDependencies() end)
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
@@ -373,9 +371,7 @@ function App:HandleEvent(event, ...)
             notify("ah_state")
             self:CheckDependencies()
             self:DetectMarket(true)
-            if GF.UI and GF.UI.AttachToAuctionHouse then
-                if settingValue("standaloneMode", false) then GF.UI.Standalone.Show() else GF.UI.AttachToAuctionHouse() end
-            end
+            self:OnAuctionHouseOpened()
             App:After(1, function() App:CheckDependencies() end)
         end
     elseif event == "AUCTION_HOUSE_CLOSED" then
@@ -406,6 +402,19 @@ end
 --- True while the auction house is open. The frame itself is the truth when it exists, so a
 --- missed open or close event cannot leave the addon stuck on "open the auction house".
 function App:Now() return nowOf() end
+
+--- The separate window or the AH tab, never both: if the separate window was open when the AH
+--- opened, move to the AH tab (unless the player prefers the separate window).
+function App:OnAuctionHouseOpened()
+    if not (GF.UI and GF.UI.AttachToAuctionHouse) then return end
+    if settingValue("standaloneMode", false) then
+        GF.UI.Standalone.Show()
+    else
+        local wasOpen = GF.UI.Standalone.IsVisible()
+        GF.UI.AttachToAuctionHouse()
+        if wasOpen then GF.UI.Open(GF.UI.page) end
+    end
+end
 
 function App:IsAuctionHouseOpen()
     local frame = _G.AuctionHouseFrame or _G.AuctionFrame

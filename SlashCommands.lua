@@ -27,6 +27,7 @@ local COMMANDS = {
             print("  /gf help        - " .. GF.L["Show this help"])
             print("  /gf settings    - " .. GF.L["Open settings panel"])
             print("  /gf farm        - " .. GF.L["Farm sessions: start [name], stop, hud"])
+            print("  /gf minimap     - " .. GF.L["Minimap icon: show, hide, reset"])
             print("  /gf config      - " .. GF.L["Open the AddOns settings entry"])
             print("  /gf budget      - " .. GF.L["Reset session budget"])
             print("  /gf reset       - " .. GF.L["Reset all data (DANGEROUS)"])
@@ -71,6 +72,20 @@ local COMMANDS = {
             end
         end,
         help = GF.L["Farm sessions: start [name], stop, hud"],
+    },
+    minimap = {
+        func = function(args)
+            local M = GF.UI.MinimapIcon
+            local sub = (args or ""):lower()
+            if sub == "reset" or sub == "show" then
+                GF.Util.Print(M.Reset())
+            elseif sub == "hide" then
+                GF.Settings.db.minimapIcon.hide = true
+                if M.icon then M.icon:Hide() end
+            end
+            GF.Util.Print(M.Status())
+        end,
+        help = GF.L["Minimap icon: show, hide, reset"],
     },
     config = {
         func = function()

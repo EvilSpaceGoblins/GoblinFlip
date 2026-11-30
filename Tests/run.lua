@@ -737,6 +737,37 @@ test("enchanting is detected from the profession list or the Disenchant spell", 
     _G.GetProfessions, _G.GetProfessionInfo, _G.IsPlayerSpell, _G.C_TradeSkillUI, _G.GetNumSkillLines = (table.unpack or unpack)(saved, 1, 5)
     DB.DetectSkill(true)
 end)
+test("one window: AH tab while the AH is open, separate window otherwise", function()
+    local UI, app = GF.UI, GF.App
+    local saved = {_G.AuctionHouseFrame, UI.MainTab.Create, UI.MainTab.Show, GF.Settings.db.settings.standaloneMode}
+    local shownTab, standaloneShown = 0, 0
+    local sShow, sHide = UI.Standalone.Show, UI.Standalone.Hide
+    UI.Standalone.Show = function() standaloneShown = standaloneShown + 1 end
+    UI.Standalone.Hide = function() end
+    UI.MainTab.Create = function() return {} end
+    UI.MainTab.Show = function() shownTab = shownTab + 1 end
+    local ok, err = pcall(function()
+        GF.Settings.db.settings.standaloneMode = false
+        _G.AuctionHouseFrame = nil; app.ahOpen = false
+        UI.Open("ledger"); eq(standaloneShown, 1); eq(shownTab, 0)
+        _G.AuctionHouseFrame = {IsShown = function() return true end}
+        UI.Open("ledger"); eq(standaloneShown, 1); eq(shownTab, 1)
+        GF.Settings.db.settings.standaloneMode = true
+        UI.Open("ledger"); eq(standaloneShown, 2); eq(shownTab, 1)
+    end)
+    _G.AuctionHouseFrame, UI.MainTab.Create, UI.MainTab.Show = saved[1], saved[2], saved[3]
+    GF.Settings.db.settings.standaloneMode = saved[4]
+    UI.Standalone.Show, UI.Standalone.Hide = sShow, sHide
+    assert(ok, err)
+end)
+test("minimap icon reports its state and can be reset", function()
+    local M = GF.UI.MinimapIcon
+    assert(M.Status():find("button created", 1, true), M.Status())
+    GF.Settings.db.minimapIcon.hide = true
+    assert(M.Reset():find("hidden by setting: false", 1, true))
+    SlashCmdList.GOBLINFLIP("minimap")
+    assert(type(_G.GoblinFlip_OnAddonCompartmentClick) == "function")
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

@@ -20,10 +20,27 @@ function UI.SelectPage(name)
     if name == "characters" and UI.CharactersView then UI.CharactersView.Refresh() end
     UI.Notify("navigation")
 end
+--- One window at a time: the auction house tab while the AH is open (unless the player chose
+--- the separate window), the standalone window otherwise. Both share one UI, so showing both
+--- would just move it back and forth.
+function UI.UseAHTab()
+    return GF.App:IsAuctionHouseOpen() and GF.Settings.Get("standaloneMode") ~= true
+        and UI.MainTab ~= nil and UI.MainTab.Create() ~= nil
+end
 function UI.Open(name)
     GF.App:Initialize()
-    UI.Standalone.Show()
-    UI.SelectPage(name or "trade")
+    if UI.UseAHTab() then
+        UI.Standalone.Hide()
+        UI.MainTab.Show()
+    else
+        UI.Standalone.Show()
+    end
+    UI.SelectPage(name or "overview")
+end
+--- Minimap click: close the separate window if it is up, otherwise open the right window.
+function UI.Toggle()
+    if UI.Standalone.IsVisible() then UI.Standalone.Hide(); return end
+    UI.Open(UI.page)
 end
 function UI.Build(parent)
     local root = CreateFrame("Frame", nil, parent)

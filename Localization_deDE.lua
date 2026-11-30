@@ -8,6 +8,7 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Minimap icon: show, hide, reset"] = "Minimap-Symbol: show, hide, reset",
     ["Step %d of %d"] = "Schritt %d von %d",
     ["Where do prices come from?"] = "Woher kommen die Preise?",
     ["Set your limits"] = "Limits festlegen",

@@ -8,6 +8,8 @@
 ## RequiredDeps: 
 ## OptionalDeps: Auctionator, DisenchantBuddy
 ## X-Category: Auction House
+## IconTexture: Interface\Icons\INV_Misc_Coin_02
+## AddonCompartmentFunc: GoblinFlip_OnAddonCompartmentClick
 ## X-Website: https://github.com/goblinflip/GoblinFlip
 
 Libs\LibStub\LibStub.lua
