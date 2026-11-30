@@ -203,6 +203,13 @@ function UI.Notify(event)
     -- the AH-frame button must follow AH and scan state even while our window is hidden
     if event == "ah_state" or event == "scan_state" then pcall(UI.RefreshScanControls) end
     if UI.refreshing or not UI.root or not UI.root:IsVisible() then return end
+    -- Overview, Crafting and Health do real work on every refresh. Scan progress arrives many
+    -- times a second, so for those pages it is throttled to once every 3 seconds.
+    if event == "scan_state" and (UI.page == "overview" or UI.page == "crafting" or UI.page == "health") then
+        local now = _G.GetTime and _G.GetTime() or 0
+        if now - (UI.lastHeavyRefresh or -10) < 3 then return end
+        UI.lastHeavyRefresh = now
+    end
     UI.refreshing = true
     local ok, err = pcall(function()
         local view = GF.App:GetView()
