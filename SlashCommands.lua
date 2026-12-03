@@ -35,6 +35,8 @@ local COMMANDS = {
             print("  /gf reset       - " .. GF.L["Reset all data (DANGEROUS)"])
             print("  /gf standalone  - " .. GF.L["Toggle standalone window"])
             print("  /gf diagnostics - " .. GF.L["Print diagnostics"])
+            print("  /gf de          - " .. GF.L["Show disenchant status"])
+            print("  /gf market      - " .. GF.L["Show current market info"])
             print("  /gf probe [itemId] - " .. GF.L["Probe this client's APIs"])
             print("  /gf pricecheck [itemId] - " .. GF.L["Check price sources and data quality"])
             print("  /gf price <itemId> - " .. GF.L["Show the price for an item ID"])

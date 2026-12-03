@@ -15,6 +15,9 @@ local STRATEGIES = {
     [GF.STRATEGY_DISENCHANT] = function()
         return GF.Domain.DisenchantStrategy
     end,
+    [GF.STRATEGY_MATERIAL] = function()
+        return GF.Domain.MaterialStrategy
+    end,
 }
 
 local function copyCoreFields(opportunity, listing, result, index)

@@ -21,6 +21,7 @@ GF.MAX_COPPER = 9007199254740991 -- largest exactly representable integer
 
 GF.STRATEGY_VENDOR = "vendor"
 GF.STRATEGY_DISENCHANT = "disenchant"
+GF.STRATEGY_MATERIAL = "material"
 
 GF.SCAN_STATE = {
     IDLE = "IDLE",

@@ -66,6 +66,7 @@ local ALLOWED_TRANSITIONS = {
 local VALID_STRATEGIES = {
     [GF.STRATEGY_VENDOR] = true,
     [GF.STRATEGY_DISENCHANT] = true,
+    [GF.STRATEGY_MATERIAL] = true,
 }
 
 local function isTerminal(status)
@@ -398,7 +399,7 @@ function Ledger:AutoMatchMail(itemLink, quantity)
     local itemId = GF.Domain.ScanNormalizer.GetItemIdFromLink(itemLink)
     if not itemId then return nil end
 
-    local transactions = self:List({ status = { "awaiting_mail", "confirmed" } })
+    local transactions = self:List({ statuses = { awaiting_mail = true, confirmed = true, partially_received = true } })
     for _, tx in ipairs(transactions) do
         if tx.itemId == itemId and tx.receivedQuantity < tx.purchasedQuantity then
             local remaining = tx.purchasedQuantity - tx.receivedQuantity

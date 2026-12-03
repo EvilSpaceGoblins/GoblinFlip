@@ -139,6 +139,24 @@ test("current purchase limit revalidated", function()
     local p = manager(); assert(p:BeginConfirm()); p.options.maxPerPurchase = 50
     eq(select(2, p:Submit()), "per_purchase_limit")
 end)
+test("material purchase quote and submit without flip profit", function()
+    local submitted = 0
+    local p = GF.Domain.PurchaseManager.New({now = function() return mock.now end,
+        getMoney = function() return 10000 end, getSessionBudget = function() return 1000 end,
+        getSessionSpent = function() return 0 end, getMarketKey = function() return "m" end,
+        query = function() return true end,
+        submit = function() submitted = submitted + 1; return true end}, {maxPerPurchase = 500})
+    local listing = {strategy = "material", itemId = 20, quantity = 5, buyoutTotal = 500, marketKey = "m", itemName = "Iron ore"}
+    assert(p:RequestQuote(listing, {strategy = "material", marketKey = "m", filters = {}}))
+    assert(p:OnQueryResults(p.generation, {{auctionId = 9, itemId = 20, variantKey = "v", buyoutTotal = 500, quantity = 5}}, {}))
+    local quote = p:GetQuote()
+    eq(quote.strategy, "material")
+    eq(quote.profit, nil)
+    assert(p:BeginConfirm())
+    assert(p:Submit())
+    eq(submitted, 1)
+end)
+
 test("cancel uses the cancelled query generation", function()
     local generation
     local p = GF.Domain.PurchaseManager.New({query = function() return true end, cancelQuery = function(g) generation = g end})
@@ -1039,11 +1057,12 @@ test("every tab shows its data once there is data (set GF_DUMP=1 to print what e
             reagents = {{itemId = 20, count = 3}}}}, now)
         app.lastScanAt = now - 300
         app:FarmStart("Dump farm"); app:FarmStop()
-        local expectations = {overview = 8, crafting = 4, farm = 4, characters = 6, ledger = 1, history = 1,
+        local expectations = {overview = 8, crafting = 4, plan = 3, farm = 4, characters = 6, ledger = 1, history = 1,
             trade = 2, options = 10, health = 1}
         for page, minimum in pairs(expectations) do
             UI.SelectPage(page)
             if page == "overview" then UI.Overview.Refresh() elseif page == "crafting" then UI.CraftingView.Refresh()
+            elseif page == "plan" then UI.PlanView.Refresh()
             elseif page == "farm" then UI.FarmView.Refresh() elseif page == "characters" then UI.CharactersView.Refresh() end
             local texts = {}
             for _, fs in ipairs(mock.fonts) do
@@ -1175,4 +1194,212 @@ test("no swallowed startup or UI errors", function()
             and not message:find("Scheduled action:", 1, true) and not message:find("Item resolution:", 1, true), message)
     end
 end)
+test("material strategy evaluates a reagent purchase without flip profit", function()
+    local MS = GF.Domain.MaterialStrategy
+    local result = MS.Evaluate({itemId = 20, quantity = 5, buyoutTotal = 500}, {recipeId = 1, outputItemId = 10})
+    eq(result.strategy, "material")
+    eq(result.recipeId, 1)
+    eq(result.outputItemId, 10)
+    assert(MS.Evaluate({itemId = 20, quantity = 0, buyoutTotal = 500}, {}) == nil)
+    assert(MS.Evaluate({itemId = 20, quantity = 5, buyoutTotal = 0}, {}) == nil)
+    assert(MS.Evaluate({itemId = 0, quantity = 5, buyoutTotal = 500}, {}) == nil)
+    local PE = GF.Domain.ProfitEngine
+    local opportunity = PE.EvaluateLive({itemId = 20, quantity = 5, buyoutTotal = 500, marketKey = "k", strategy = "material"}, "material", {}, 500, 5)
+    eq(opportunity.strategy, "material")
+    eq(opportunity.itemId, 20)
+    eq(opportunity.profit, nil)
+end)
+
+test("material plan aggregates missing reagents across recipes", function()
+    local MP = GF.Domain.MaterialPlan
+    local ctx = {
+        recipes = {
+            [1] = {outputItemId = 10, outputQty = 1, name = "A", reagents = {{itemId = 20, count = 2}, {itemId = 21, count = 1}}},
+            [2] = {outputItemId = 11, outputQty = 2, name = "B", reagents = {{itemId = 20, count = 1}}},
+        },
+        ahUnit = function(id) return ({[10] = 1000, [11] = 500, [20] = 100, [21] = 50})[id] end,
+        npcSell = function() return nil end,
+        npcBuy = function() return nil end,
+        owned = function(id) return id == 20 and 4 or 0 end,
+        ahCutPercent = 0,
+    }
+    ctx.index = GF.Domain.CraftEngine.BuildIndex(ctx.recipes)
+    local plan = MP.BuildPlan({1, 2}, {[1] = 2, [2] = 1}, ctx)
+    -- recipe 1: 2 crafts x (2x20 + 1x21) = 4x20 + 2x21; recipe 2: 1x20
+    -- 4 owned of item 20, so only 1x20 + 2x21 are missing
+    eq(plan.totalCost, 100 + 100)
+    local missing = {}
+    for _, line in ipairs(plan.shopping) do missing[line.itemId] = line.qty end
+    eq(missing[20], 1); eq(missing[21], 2)
+    eq(plan.totalProceeds, 2 * 1000 + 2 * 500)
+    eq(plan.totalProfit, plan.totalProceeds - plan.totalCost)
+    eq(#plan.rows, 2)
+    eq(plan.rows[1].complete, true)
+    eq(plan.rows[1].buys[21], 2); eq(plan.rows[1].buys[20], nil)
+    eq(plan.rows[2].buys[20], 1)
+end)
+
+test("ledger accepts material strategy transactions", function()
+    local L = GF.Domain.Ledger.New({now = function() return 100 end, idFactory = function(p) return p .. "-1" end})
+    local tx, reason = L:Create({strategy = "material", marketKey = "m", characterKey = "k", itemId = 20,
+        purchasedQuantity = 5, purchasedCost = 500}, 100)
+    eq(reason, nil)
+    eq(tx.strategy, "material")
+    eq(tx.purchasedCost, 500)
+    assert(L:Create({strategy = "nope", marketKey = "m", itemId = 20, purchasedQuantity = 1, purchasedCost = 1}, 100) == nil)
+end)
+
+test("mail auto-match marks the ledger as received", function()
+    local savedDB = GF.CharDB
+    GF.CharDB = {}
+    local L = GF.Domain.Ledger.New({now = function() return 1 end, idFactory = function(p) return p .. "-x" end})
+    local tx, reason = L:Create({strategy = "vendor", marketKey = "m", characterKey = "k", itemId = 7,
+        itemLink = "|Hitem:7:0|h[x]|h", purchasedQuantity = 3, purchasedCost = 100}, 1)
+    eq(reason, nil)
+    tx.status = "confirmed"
+    GF.App.ledger = L
+    local saved = {_G.GetInboxNumItems, _G.GetInboxHeaderInfo, _G.GetInboxItemLink, _G.GetInboxItem}
+    _G.GetInboxNumItems = function() return 1 end
+    _G.GetInboxHeaderInfo = function() return 0, 0, "S", "s", 0, 0, 10, true, false, false, 3 end
+    _G.GetInboxItemLink = function() return "|Hitem:7:0|h[x]|h" end
+    _G.GetInboxItem = function() return "x", 7, 3, 3 end
+    GF.Mailbox.Clear()
+    local obs = GF.Mailbox.Scan()
+    eq(obs.received and obs.received[1] and obs.received[1].quantity, 3)
+    eq(L:Get(tx.id).receivedQuantity, 3)
+    _G.GetInboxNumItems, _G.GetInboxHeaderInfo, _G.GetInboxItemLink, _G.GetInboxItem = (table.unpack or unpack)(saved, 1, 4)
+    GF.App.ledger = nil
+    GF.CharDB = savedDB
+end)
+
+test("merchant vendor sale links a received purchase into the ledger", function()
+    local savedDB = GF.CharDB
+    GF.CharDB = {}
+    local L = GF.Domain.Ledger.New({now = function() return 1 end, idFactory = function(p) return p .. "-y" end})
+    local tx, reason = L:Create({strategy = "vendor", marketKey = "m", characterKey = "k", itemId = 7,
+        itemLink = "|Hitem:7:0|h[x]|h", purchasedQuantity = 2, purchasedCost = 100}, 1)
+    eq(reason, nil)
+    tx.status = "received"
+    tx.receivedQuantity = 2
+    GF.App.ledger = L
+    GF.Merchant.RecordVendorSale(7, 2, 50)
+    local after = L:Get(tx.id)
+    eq(after.disposedQuantity, 2)
+    eq(after.realizedProceeds, 100)
+    GF.Merchant.Clear()
+    GF.App.ledger = nil
+    GF.CharDB = savedDB
+end)
+
+test("companion addon detection reports presence", function()
+    local saved = {_G.GetAddOnList, _G.GetNumAddOns}
+    _G.GetNumAddOns = function() return 2 end
+    _G.GetAddOnList = function(i) return i == 1 and "OneForAll" or "MasterCrafter" end
+    local status = GF.CompanionAddons.GetStatus()
+    eq(status[1].installed, true); eq(status[2].installed, true)
+    eq(status[1].command, "/ofa"); eq(status[2].command, "/mcf")
+    _G.GetAddOnList, _G.GetNumAddOns = (table.unpack or unpack)(saved, 1, 2)
+    local lines = GF.CompanionAddons.GetHealthLines()
+    assert(#lines == 2)
+end)
+
+test("build plan page renders with totals and shopping list", function()
+    local savedDB = GF.CharDB
+    GF.CharDB = {}
+    local inv = GF.Domain.Inventory
+    inv.Set(GF.CharDB, "R/A", "bags", {[20] = 4}, 1)
+    GF.Domain.RecipeStore.Save(GF.CharDB, "R/A", {
+        [1] = {outputItemId = 10, outputQty = 1, name = "A", reagents = {{itemId = 20, count = 2}}},
+    }, 1)
+    GF.UI.SelectPage("plan")
+    eq(GF.UI.page, "plan")
+    local plan = GF.App:GetBuildPlan(2)
+    eq(plan.recipes, 1)
+    eq(plan.totalCost, 0)  -- 4 owned, 2 crafts x 2 reagents = 4 needed
+    local shopping = plan.shopping
+    assert(#shopping == 0, "no shopping needed when all owned")
+    local t = GF.UI.PlanView
+    assert(t.frame, "plan frame missing")
+    assert(t.summaryText, "summary text missing")
+    assert(t.rowButtons[1], "row buttons missing")
+    assert(t.shoppingButtons[1], "shopping buttons missing")
+    GF.UI.SelectPage("crafting")
+    GF.CharDB = savedDB
+end)
+
+test("material purchase request is guarded like other purchases", function()
+    local savedDB = GF.CharDB
+    GF.CharDB = {}
+    local identity = GF.App.identity
+    GF.App.identity = nil
+    local ok, reason = GF.App:RequestMaterialPurchase({itemId = 20, quantity = 2, buyoutTotal = 200})
+    assert(ok == false)
+    eq(reason, "market_unknown")
+    GF.App.identity = identity
+    GF.CharDB = savedDB
+end)
+
+test("OpenRecipe opens the recipe pre-selected, with a profession fallback", function()
+    local saved = _G.C_TradeSkillUI
+    local opened = {}
+    _G.C_TradeSkillUI = {OpenRecipe = function(id) opened[#opened + 1] = id end}
+    local ok, reason = GF.App:OpenRecipe(42)
+    eq(ok, true); eq(opened[1], 42)
+    _G.C_TradeSkillUI = {GetTradeSkillLineForRecipe = function() return 3, "Alch", 1 end,
+        OpenTradeSkill = function(id) opened[#opened + 1] = id end}
+    local ok2 = GF.App:OpenRecipe(42)
+    eq(ok2, true); eq(opened[#opened], 3)
+    _G.C_TradeSkillUI = saved
+end)
+
+test("SearchInAH pre-fills the search box and starts the search", function()
+    local saved = _G.AuctionHouseFrame
+    local texts, started = {}, 0
+    _G.AuctionHouseFrame = {
+        SearchBar = {
+            SearchBox = {SetText = function(_, text) texts[#texts + 1] = text end},
+            StartSearch = function() started = started + 1 end,
+        }
+    }
+    local ok = GF.App:SearchInAH("Test Potion")
+    eq(ok, true)
+    eq(texts[1], "Test Potion")
+    eq(started, 1)
+    _G.AuctionHouseFrame = saved
+end)
+
+test("build and sell links on the plan page", function()
+    local savedDB, savedTS = GF.CharDB, _G.C_TradeSkillUI
+    GF.CharDB = {}
+    local charKey = GF.Settings.GetCharacterKey()
+    local inv = GF.Domain.Inventory
+    inv.Set(GF.CharDB, charKey, "bags", {[20] = 4}, 1)
+    GF.Domain.RecipeStore.Save(GF.CharDB, charKey, {
+        [1] = {name = "A", outputItemId = 10, outputQty = 1, reagents = {{itemId = 20, count = 2}}},
+    }, 1)
+    local opened = {}
+    _G.C_TradeSkillUI = {OpenRecipe = function(id) opened[#opened + 1] = id end}
+    local texts, started = {}, 0
+    local savedAH = _G.AuctionHouseFrame
+    _G.AuctionHouseFrame = {
+        SearchBar = {
+            SearchBox = {SetText = function(_, text) texts[#texts + 1] = text end},
+            StartSearch = function() started = started + 1 end,
+        }
+    }
+    GF.UI.SelectPage("plan")
+    local plan = GF.App:GetBuildPlan(1)
+    eq(#plan.rows, 1)
+    local button = GF.UI.PlanView.rowButtons[1]
+    assert(button and button.recipeId == 1, "first row must be the recipe")
+    button:Click()
+    eq(opened[1], 1)
+    button.ahButton:Click()
+    eq(texts[1], "A")
+    eq(started, 1)
+    _G.C_TradeSkillUI = savedTS
+    _G.AuctionHouseFrame = savedAH
+    GF.CharDB = savedDB
+end)
+
 print(string.format("%d tests passed (%s)", count, GetLocale()))

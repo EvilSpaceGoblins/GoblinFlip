@@ -42,6 +42,8 @@ Domain\VendorStrategy.lua
 Domain\DisenchantStrategy.lua
 Domain\DisenchantData.lua
 Domain\ProfitEngine.lua
+Domain\MaterialStrategy.lua
+Domain\MaterialPlan.lua
 Domain\OpportunityIndex.lua
 Domain\Ledger.lua
 Domain\PurchaseManager.lua
@@ -57,6 +59,7 @@ Adapters\PriceAddons.lua
 Adapters\Probe.lua
 Adapters\Professions.lua
 Adapters\Inventory.lua
+Adapters\CompanionAddons.lua
 Adapters\Wealth.lua
 Adapters\Flow.lua
 Adapters\Farm.lua
@@ -68,7 +71,6 @@ UI\Theme.lua
 UI\Filters.lua
 UI\ResultsTable.lua
 UI\BuyPane.lua
-UI\Dashboard.lua
 UI\History.lua
 UI\LedgerView.lua
 UI\Charts.lua
@@ -77,6 +79,7 @@ UI\FarmHUD.lua
 UI\FarmView.lua
 UI\CharactersView.lua
 UI\CraftingView.lua
+UI\PlanView.lua
 UI\Options.lua
 UI\SettingsCategory.lua
 UI\MainTab.lua

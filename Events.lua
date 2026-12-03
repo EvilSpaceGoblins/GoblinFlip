@@ -156,7 +156,9 @@ function App:BuildPurchaseManager()
         validateQuote = function(quote)
             if not App:IsAuctionHouseOpen() or GF.Settings.readOnly or App.recoveryBlocked then return false, "trading_unavailable" end
             local filters = GF.Settings.GetFilters()
-            if quote.profit < filters.minProfit or quote.roi < filters.minRoi then return false, "profit_filters" end
+            if quote.strategy ~= GF.STRATEGY_MATERIAL then
+                if (quote.profit or 0) < filters.minProfit or (quote.roi or 0) < filters.minRoi then return false, "profit_filters" end
+            end
             if quote.strategy == GF.STRATEGY_DISENCHANT and not settingValue("disenchantEnabled", true) then return false, "disenchant_disabled" end
             return true
         end,
@@ -1192,6 +1194,124 @@ function App:GetCraftShopping(recipeId)
         return a.charKey < b.charKey
     end)
     return buy, have, crafter
+end
+
+--- Build & sell plan: every known recipe, how many copies, and the missing materials.
+--- Pure aggregation over the same context as the crafting rows.
+function App:GetBuildPlan(copies)
+    copies = copies or 1
+    local ctx = self:GetCraftContext()
+    local recipeIds = {}
+    for recipeId, recipe in pairs(ctx.recipes) do
+        recipeIds[#recipeIds + 1] = recipeId
+    end
+    table.sort(recipeIds, function(a, b)
+        local ra, rb = ctx.recipes[a], ctx.recipes[b]
+        return (ra and ra.name or "") < (rb and rb.name or "")
+    end)
+    local copiesByRecipe = {}
+    for _, id in ipairs(recipeIds) do copiesByRecipe[id] = copies end
+    local plan = GF.Domain.MaterialPlan.BuildPlan(recipeIds, copiesByRecipe, ctx)
+    for _, row in ipairs(plan.rows) do
+        row.crafter = self:PickCrafter(row.recipeId, ctx)
+    end
+    plan.copies = copies
+    return plan
+end
+
+--- Remaining session budget in copper (math.huge when unlimited).
+function App:GetRemainingBudget()
+    local budget = tonumber(settingValue("sessionBudget", 0)) or 0
+    local spent = GF.Settings.GetSessionSpent() or 0
+    if budget == 0 then return math.huge end
+    return math.max(0, budget - spent - (self.purchase and self.purchase:GetReserved() or 0))
+end
+
+--- Request a live quote for one missing material (an AH reagent purchase).
+function App:RequestMaterialPurchase(listing)
+    self:Initialize()
+    if GF.Settings.readOnly then return false, "read_only" end
+    if not self:IsAuctionHouseOpen() then return false, "ah_closed" end
+    if self.recoveryBlocked then return false, "Resolve pending transactions in Ledger first." end
+    if not GF.Compat.IsAhSupported() then return false, "ah_unsupported" end
+    local identity = self.identity
+    if not identity or not identity.verified then return false, "market_unknown" end
+    if identity.readOnly then return false, "market_read_only" end
+    listing = listing or {}
+    if not GF.Util.IsInteger(listing.itemId) or listing.itemId <= 0 then return false, "invalid_item" end
+    if not GF.Util.IsInteger(listing.quantity) or listing.quantity <= 0 then return false, "invalid_quantity" end
+    if not GF.Util.IsCopper(listing.buyoutTotal) or listing.buyoutTotal <= 0 then return false, "invalid_buyout" end
+    local name = listing.itemName
+    if not name then
+        local ok, n = pcall(function() return select(1, GetItemInfo(listing.itemId)) end)
+        if ok and type(n) == "string" then name = n end
+    end
+    listing.itemName = name or ("#" .. tostring(listing.itemId))
+    listing.marketKey = identity.key
+    listing.strategy = GF.STRATEGY_MATERIAL
+    listing.itemKey = listing.itemKey or (GF.ItemInfo and GF.ItemInfo.GetItemKey(listing))
+    local ok, reason = self.purchase:RequestQuote(listing, {
+        strategy = GF.STRATEGY_MATERIAL,
+        marketKey = identity.key,
+        filters = {},
+        evaluationContext = {
+            recipeId = listing.recipeId,
+            outputItemId = listing.outputItemId,
+            expectedOutput = listing.expectedOutput,
+            expectedValue = listing.expectedValue,
+        },
+    })
+    if ok then self.selected = listing end
+    return ok, reason
+end
+
+--- Open a recipe in the profession window, pre-selected. Falls back to opening the
+--- profession window when the pre-select call is unavailable or fails.
+function App:GetRecipeSkillLine(recipeId)
+    local ui = _G.C_TradeSkillUI
+    if ui and type(ui.GetTradeSkillLineForRecipe) == "function" then
+        local ok, tradeSkillID = pcall(ui.GetTradeSkillLineForRecipe, recipeId)
+        if ok and type(tradeSkillID) == "number" then return tradeSkillID end
+    end
+    if ui and type(ui.GetProfessionInfoByRecipeID) == "function" then
+        local ok, info = pcall(ui.GetProfessionInfoByRecipeID, recipeId)
+        if ok and type(info) == "table" and type(info.professionID) == "number" then return info.professionID end
+    end
+    return nil
+end
+
+function App:OpenRecipe(recipeId)
+    if not GF.Util.IsInteger(recipeId) or recipeId <= 0 then return false, "no_recipe" end
+    local ui = _G.C_TradeSkillUI
+    if not ui then return false, "unsupported" end
+    if type(ui.OpenRecipe) == "function" then
+        local ok = pcall(ui.OpenRecipe, recipeId)
+        if ok then return true end
+    end
+    local skillLine = self:GetRecipeSkillLine(recipeId)
+    if skillLine and type(ui.OpenTradeSkill) == "function" then
+        pcall(ui.OpenTradeSkill, skillLine)
+        return true
+    end
+    if type(ui.OpenTradeSkill) == "function" then
+        pcall(ui.OpenTradeSkill, nil)
+        return true
+    end
+    return false, "unsupported"
+end
+
+--- Put the item name in the auction house search box and start the search.
+--- Only starts a search: nothing is bought or listed.
+function App:SearchInAH(name)
+    local ah = _G.AuctionHouseFrame
+    local bar = ah and ah.SearchBar
+    local box = bar and bar.SearchBox
+    if box and bar.StartSearch then
+        box:SetText(name)
+        if pcall(bar.StartSearch, bar) then return true end
+    end
+    GF.Util.Print(GF.L["Open the auction house to search."])
+    return false
 end
 
 --- Everything owned on the account worth selling, best value first.

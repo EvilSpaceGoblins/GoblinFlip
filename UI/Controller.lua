@@ -42,6 +42,7 @@ local TABS = {
     {"overview", "Overview", "Interface\\Icons\\INV_Misc_Coin_02"},
     {"trade", "Opportunities", "Interface\\Icons\\INV_Misc_Note_01"},
     {"crafting", "Crafting", "Interface\\Icons\\INV_Misc_Gear_01"},
+    {"plan", "Build & Sell", "Interface\\Icons\\INV_Misc_Gem_01"},
     {"farm", "Farm", "Interface\\Icons\\INV_Pick_02"},
     {"characters", "Characters", "Interface\\Icons\\INV_Misc_Bag_08"},
     {"ledger", "Ledger", "Interface\\Icons\\INV_Misc_Book_09"},
@@ -160,7 +161,7 @@ function UI.Build(parent)
     end)
     -- Every page content frame needs anchors, or WoW gives it no size and draws nothing.
     for _, pair in ipairs({{"ledger", UI.LedgerView}, {"history", UI.History}, {"crafting", UI.CraftingView},
-        {"overview", UI.Overview}, {"farm", UI.FarmView}, {"characters", UI.CharactersView}}) do
+        {"plan", UI.PlanView}, {"overview", UI.Overview}, {"farm", UI.FarmView}, {"characters", UI.CharactersView}}) do
         guard(pair[1], function() pair[2].Create(UI.pages[pair[1]]):SetAllPoints() end)
     end
     guard("options", function()
@@ -224,7 +225,7 @@ function UI.Notify(event)
     if UI.refreshing or not UI.root or not UI.root:IsVisible() then return end
     -- Overview, Crafting and Health do real work on every refresh. Scan progress arrives many
     -- times a second, so for those pages it is throttled to once every 3 seconds.
-    if event == "scan_state" and (UI.page == "overview" or UI.page == "crafting" or UI.page == "health") then
+    if event == "scan_state" and (UI.page == "overview" or UI.page == "crafting" or UI.page == "plan" or UI.page == "health") then
         local now = _G.GetTime and _G.GetTime() or 0
         if now - (UI.lastHeavyRefresh or -10) < 3 then return end
         UI.lastHeavyRefresh = now
@@ -244,6 +245,7 @@ function UI.Notify(event)
         if UI.page == "characters" and UI.CharactersView then UI.CharactersView.Refresh() end
         if UI.page == "farm" and UI.FarmView then UI.FarmView.Refresh() end
         if UI.page == "crafting" and UI.CraftingView then UI.CraftingView.Refresh() end
+        if UI.page == "plan" and UI.PlanView then UI.PlanView.Refresh() end
         if UI.page == "history" then UI.History.RefreshSnapshots() end
         if UI.page == "health" then
             local lines = {"GoblinFlip " .. GF.version .. " — feature health", ""}
@@ -252,6 +254,10 @@ function UI.Notify(event)
             end
             lines[#lines + 1] = GF.L["Price data"]
             for _, line in ipairs(GF.App:GetPriceHealthLines()) do lines[#lines + 1] = line end
+            lines[#lines + 1] = ""
+            lines[#lines + 1] = GF.L["Companion addons"]
+            local companions = GF.CompanionAddons and GF.CompanionAddons.GetHealthLines() or {}
+            for _, line in ipairs(companions) do lines[#lines + 1] = line end
             if UI.healthText then UI.healthText:SetText(table.concat(lines, "\n")) end
         end
         if event == "reset" then UI.Filters.Refresh(); UI.Options.Refresh() end

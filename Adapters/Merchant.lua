@@ -216,8 +216,37 @@ function GF.Merchant.RecordVendorSale(itemId, quantity, price)
     end
     GF.Merchant.lastSnapshot = observation
 
-    -- TODO: Link to ledger if this was a GoblinFlip purchase
-    -- GF.Domain.Ledger:RecordVendorSale(itemId, quantity, price)
+    -- Link the sale to the ledger: a merchant sale of a GoblinFlip purchase is a
+    -- disposal of that transaction. Match the oldest matching received transaction;
+    -- if nothing matches, the sale is still observed (a crafted item, an alt's sale)
+    -- and is only recorded in the observations list.
+    if GF.App and GF.App.ledger then
+        local matched = nil
+        local candidates = GF.App.ledger:List({ statuses = { received = true, partially_received = true, partially_disposed = true } })
+        table.sort(candidates, function(a, b)
+            return (a.updatedAt or 0) < (b.updatedAt or 0)
+        end)
+        for _, tx in ipairs(candidates) do
+            if tx.itemId == itemId and tx.receivedQuantity > tx.disposedQuantity then
+                matched = tx
+                break
+            end
+        end
+        if matched then
+            local remaining = matched.receivedQuantity - matched.disposedQuantity
+            local qty = math.min(quantity, remaining)
+            if qty > 0 then
+                local eventId = "merchant_sale_" .. tostring(matched.id) .. "_" .. tostring(qty)
+                local _, err = GF.App.ledger:AddProceeds(matched.id, math.floor(price * qty), qty, eventId, nowOf())
+                if err then
+                    GF.Merchant.lastSaleError = tostring(err)
+                else
+                    observation.ledgerTransactionId = matched.id
+                    observation.proceeds = math.floor(price * qty)
+                end
+            end
+        end
+    end
 
     if GF.Debug and GF.Debug.Log then
         GF.Debug:Log("Vendor sale recorded:", itemId, quantity, price)

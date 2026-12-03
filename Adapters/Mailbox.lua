@@ -165,15 +165,26 @@ function GF.Mailbox.Scan()
     if GF.App and GF.App.ledger then
         for _, item in ipairs(items) do
             if item.itemId and item.quantity then
-                local txId = GF.App.ledger:AutoMatchMail(item.itemLink, item.quantity)
+                local txId = GF.App.ledger:AutoMatchMail(item.link, item.quantity)
                 if txId then
                     observation.matchedTransactions[#observation.matchedTransactions + 1] = {
                         itemId = item.itemId,
                         quantity = item.quantity,
                         transactionId = txId,
                     }
-                    -- Optionally auto-mark as received
-                    -- GF.Domain.Ledger:MarkReceived(txId, item.quantity, "mail_auto", nowOf())
+                    -- Auto-mark the ledger as received; the status transition is the dedupe,
+                    -- plus a per-match event id as a second guard.
+                    local eventId = "mail_auto_" .. tostring(txId) .. "_" .. tostring(item.itemId) .. "_" .. tostring(item.quantity)
+                    local delta, err = GF.App.ledger:MarkReceived(txId, item.quantity, eventId, nowOf())
+                    if delta and delta > 0 then
+                        observation.received = observation.received or {}
+                        observation.received[#observation.received + 1] = {
+                            transactionId = txId, quantity = delta,
+                        }
+                    end
+                    if err then
+                        observation.receivedError = tostring(err)
+                    end
                 end
             end
         end

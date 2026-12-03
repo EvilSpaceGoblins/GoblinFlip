@@ -63,14 +63,7 @@ end
 --- Puts the item name into the auction house search box and starts the search.
 --- Only starts a search: nothing is bought.
 function Crafting.SearchInAH(name)
-    local ah = _G.AuctionHouseFrame
-    local bar = ah and ah.SearchBar
-    local box = bar and bar.SearchBox
-    if box and bar.StartSearch then
-        box:SetText(name)
-        if pcall(bar.StartSearch, bar) then return end
-    end
-    GF.Util.Print(GF.L["Open the auction house to search."])
+    GF.App:SearchInAH(name)
 end
 
 local SOURCE_LABEL = {bags = "bags", bank = "bank", mail = "mail"}

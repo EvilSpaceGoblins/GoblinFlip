@@ -290,6 +290,8 @@ function PurchaseManager:OnQueryResults(generation, offers, info)
         return false, "unavailable"
     end
 
+    local isMaterial = context.strategy == GF.STRATEGY_MATERIAL
+
     local evaluationContext = context.evaluationContext or {}
     evaluationContext.disenchant = context.disenchant or evaluationContext.disenchant
     evaluationContext.requireSkill = context.requireSkill
@@ -318,6 +320,10 @@ function PurchaseManager:OnQueryResults(generation, offers, info)
         expectedProceeds = opportunity.expectedProceeds,
         profit = opportunity.profit,
         roi = opportunity.roi,
+        recipeId = opportunity.recipeId or context.recipeId or nil,
+        outputItemId = opportunity.outputItemId or context.outputItemId or nil,
+        expectedOutput = opportunity.expectedOutput or context.expectedOutput or nil,
+        expectedValue = opportunity.expectedValue or context.expectedValue or nil,
         isCommodity = isCommodity,
         quotedAt = quotedAt,
         expiresAt = quotedAt + freshness,
@@ -330,7 +336,7 @@ function PurchaseManager:OnQueryResults(generation, offers, info)
     }
 
     local maxPerPurchase = (context.filters and context.filters.maxBuyout) or self.options.maxPerPurchase or 0
-    if not GF.Domain.ProfitEngine.Qualifies(opportunity, context.filters) then
+    if not isMaterial and not GF.Domain.ProfitEngine.Qualifies(opportunity, context.filters) then
         quote.blockedReason = "profit_filters"
     end
     if maxPerPurchase > 0 and quote.buyoutTotal > maxPerPurchase then
@@ -375,7 +381,7 @@ function PurchaseManager:ValidateQuote(now)
     if self.options.maxPerPurchase > 0 and quote.buyoutTotal > self.options.maxPerPurchase then
         return false, "per_purchase_limit"
     end
-    if not quote.profit or quote.profit <= 0 then
+    if quote.strategy ~= GF.STRATEGY_MATERIAL and (not quote.profit or quote.profit <= 0) then
         return false, "not_profitable"
     end
     if quote.buyoutTotal > self:GetMoney() then
