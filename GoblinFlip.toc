@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: GoblinFlip
 ## Notes: Find profitable vendor and disenchant flips at the auction house.
-## Version: 0.8.1
+## Version: 0.8.9
 ## Author: GoblinFlip contributors
 ## SavedVariables: GoblinFlipDB
 ## SavedVariablesPerCharacter: GoblinFlipCharDB
