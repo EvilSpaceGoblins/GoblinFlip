@@ -175,7 +175,7 @@ function Panel.Create(parent)
     -- the rest lives in the window
     local open = W.CreateButton(f, GF.L["Open GoblinFlip window"], 220, 30)
     open:SetPoint("BOTTOMLEFT", 14, 14)
-    open:SetScript("OnClick", function() GF.UI.Open("overview") end)
+    open:SetScript("OnClick", function() GF.UI.Open("dashboard") end)
     local craft = W.CreateButton(f, GF.L["Crafting"], 120, 30)
     craft:SetPoint("LEFT", open, "RIGHT", 8, 0)
     craft:SetScript("OnClick", function() GF.UI.Open("crafting") end)

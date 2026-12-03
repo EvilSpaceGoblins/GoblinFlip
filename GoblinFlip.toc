@@ -80,6 +80,7 @@ UI\FarmView.lua
 UI\CharactersView.lua
 UI\CraftingView.lua
 UI\PlanView.lua
+UI\Dashboard.lua
 UI\Options.lua
 UI\SettingsCategory.lua
 UI\MainTab.lua

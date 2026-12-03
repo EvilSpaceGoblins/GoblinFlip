@@ -22,7 +22,7 @@ function SC.Register()
 
     local open = W.CreateButton(panel, GF.L["Open GoblinFlip"], 180, 26)
     open:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", 0, -20)
-    open:SetScript("OnClick", function() GF.UI.Open("overview") end)
+    open:SetScript("OnClick", function() GF.UI.Open("dashboard") end)
     local settings = W.CreateButton(panel, GF.L["Open settings"], 180, 26)
     settings:SetPoint("LEFT", open, "RIGHT", 12, 0)
     settings:SetScript("OnClick", function() GF.UI.Open("options") end)

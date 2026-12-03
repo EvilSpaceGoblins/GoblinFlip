@@ -26,7 +26,7 @@ end
 function UI.Open(name)
     GF.App:Initialize()
     UI.Standalone.Show()
-    UI.SelectPage(name or UI.page or "overview")
+    UI.SelectPage(name or UI.page or "dashboard")
 end
 --- Minimap click: open or close the window.
 function UI.Toggle()
@@ -40,6 +40,7 @@ UI.BANNER_H, UI.TABS_H, UI.FOOTER_H = 84, 36, 24
 
 local TABS = {
     {"overview", "Overview", "Interface\\Icons\\INV_Misc_Coin_02"},
+    {"dashboard", "Dashboard", "Interface\\Icons\\INV_Misc_Gem_01"},
     {"trade", "Opportunities", "Interface\\Icons\\INV_Misc_Note_01"},
     {"crafting", "Crafting", "Interface\\Icons\\INV_Misc_Gear_01"},
     {"plan", "Build & Sell", "Interface\\Icons\\INV_Misc_Gem_01"},
@@ -161,7 +162,7 @@ function UI.Build(parent)
     end)
     -- Every page content frame needs anchors, or WoW gives it no size and draws nothing.
     for _, pair in ipairs({{"ledger", UI.LedgerView}, {"history", UI.History}, {"crafting", UI.CraftingView},
-        {"plan", UI.PlanView}, {"overview", UI.Overview}, {"farm", UI.FarmView}, {"characters", UI.CharactersView}}) do
+        {"plan", UI.PlanView}, {"overview", UI.Overview}, {"dashboard", UI.Dashboard}, {"farm", UI.FarmView}, {"characters", UI.CharactersView}}) do
         guard(pair[1], function() pair[2].Create(UI.pages[pair[1]]):SetAllPoints() end)
     end
     guard("options", function()
@@ -187,7 +188,7 @@ function UI.Build(parent)
         self.elapsed = (self.elapsed or 0) + elapsed
         if self.elapsed >= 0.25 then self.elapsed = 0; UI.BuyPane.Refresh() end
     end)
-    UI.SelectPage("overview")
+    UI.SelectPage("dashboard")
 end
 function UI.Mount(parent)
     if not UI.root then UI.Build(parent) end
@@ -245,6 +246,7 @@ function UI.Notify(event)
         if UI.page == "characters" and UI.CharactersView then UI.CharactersView.Refresh() end
         if UI.page == "farm" and UI.FarmView then UI.FarmView.Refresh() end
         if UI.page == "crafting" and UI.CraftingView then UI.CraftingView.Refresh() end
+        if UI.page == "dashboard" and UI.Dashboard then UI.Dashboard.Refresh() end
         if UI.page == "plan" and UI.PlanView then UI.PlanView.Refresh() end
         if UI.page == "history" then UI.History.RefreshSnapshots() end
         if UI.page == "health" then

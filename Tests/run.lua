@@ -1057,12 +1057,13 @@ test("every tab shows its data once there is data (set GF_DUMP=1 to print what e
             reagents = {{itemId = 20, count = 3}}}}, now)
         app.lastScanAt = now - 300
         app:FarmStart("Dump farm"); app:FarmStop()
-        local expectations = {overview = 8, crafting = 4, plan = 3, farm = 4, characters = 6, ledger = 1, history = 1,
+        local expectations = {overview = 8, crafting = 4, plan = 3, dashboard = 4, farm = 4, characters = 6, ledger = 1, history = 1,
             trade = 2, options = 10, health = 1}
         for page, minimum in pairs(expectations) do
             UI.SelectPage(page)
             if page == "overview" then UI.Overview.Refresh() elseif page == "crafting" then UI.CraftingView.Refresh()
             elseif page == "plan" then UI.PlanView.Refresh()
+            elseif page == "dashboard" then UI.Dashboard.Refresh()
             elseif page == "farm" then UI.FarmView.Refresh() elseif page == "characters" then UI.CharactersView.Refresh() end
             local texts = {}
             for _, fs in ipairs(mock.fonts) do
@@ -1399,6 +1400,41 @@ test("build and sell links on the plan page", function()
     eq(started, 1)
     _G.C_TradeSkillUI = savedTS
     _G.AuctionHouseFrame = savedAH
+    GF.CharDB = savedDB
+end)
+
+test("dashboard renders bought vs sold vs margin", function()
+    local savedDB, savedLedger = GF.CharDB, GF.App.ledger
+    GF.CharDB = {}
+    local key = GF.Settings.GetCharacterKey()
+    GF.Domain.Wealth.Record(GF.CharDB, key, {gold = 12345, items = 100}, GF.App:Now())
+    local L = GF.Domain.Ledger.New({now = function() return 1 end, idFactory = function(p) return p .. "-d" end})
+    local tx = L:Create({strategy = "vendor", marketKey = "m", characterKey = key, itemId = 10,
+        itemName = "Test Item", purchasedQuantity = 2, purchasedCost = 500}, 1)
+    tx.status = "received"
+    tx.receivedQuantity = 2
+    L:AddProceeds(tx.id, 700, 2, "sale1", 1)
+    GF.App.ledger = L
+    GF.UI.SelectPage("dashboard")
+    eq(GF.UI.page, "dashboard")
+    local dash = GF.UI.Dashboard
+    assert(dash.frame, "dashboard frame missing")
+    local m = GF.App:GetLedgerMetrics()
+    eq(m.transactions, 1)
+    eq(m.realizedProceeds, 700)
+    eq(m.realizedCost, 500)
+    eq(m.realizedProfit, 200)
+    local t = dash.Format({
+        wealth = "1g", today = 47, metrics = m,
+        flow = {income = 50000, spend = 1000, net = 40000, topSource = {category = "vendor", amount = 50000}, topSpend = {category = "repairs", amount = 1000}},
+    })
+    local strip = function(s) return (s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+    eq(strip(t.margin), "+2s")
+    eq(strip(t.net), "+4g")
+    eq(strip(t.bought), "5s")
+    eq(strip(t.sold), "7s")
+    eq(dash.wealthTile.value:GetText(), "1g 24s 45c")
+    GF.App.ledger = savedLedger
     GF.CharDB = savedDB
 end)
 

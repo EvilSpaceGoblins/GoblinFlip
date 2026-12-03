@@ -184,7 +184,7 @@ function Setup.Create()
         Setup.Render()
     end)
 
-    button(7, "Open GoblinFlip", 38, 150, function() GF.UI.Open("overview") end)
+    button(7, "Open GoblinFlip", 38, 150, function() GF.UI.Open("dashboard") end)
 
     Setup.back = W.CreateButton(f, GF.L["Back"], 100, 28)
     Setup.back:SetPoint("BOTTOMLEFT", 28, 24)
@@ -209,7 +209,7 @@ function Setup.Create()
             Setup.State().version = Setup.VERSION
             Setup.State().completed = true
             Setup.State().skipped = false
-            GF.App:Save(); f:Hide(); GF.UI.Open("overview")
+            GF.App:Save(); f:Hide(); GF.UI.Open("dashboard")
         else stepOn(step + 1) end
     end)
     local skip = W.CreateButton(f, GF.L["Skip for now"], 130, 28)
