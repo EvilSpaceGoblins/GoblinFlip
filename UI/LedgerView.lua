@@ -178,7 +178,7 @@ function Ledger.Refresh()
     for i = 1, count do
         local row = Ledger.rows[i]
         if not row then
-            row = W.CreateButton(Ledger.content, "", LIST_W - 34, ROW_H - 2)
+            row = W.CreateRow(Ledger.content, LIST_W - 34, ROW_H - 2)
             row.selectedTex = row:CreateTexture(nil, "BACKGROUND")
             row.selectedTex:SetAllPoints()
             row.selectedTex:SetColorTexture(Theme.c.accentDim[1], Theme.c.accentDim[2], Theme.c.accentDim[3], 0.3)

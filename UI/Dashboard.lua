@@ -213,11 +213,13 @@ function Dash.Create(parent)
         {key = "margin", title = GF.L["Margin"]},
     }
     for i, d in ipairs(tileDefs) do
-        local tile = Theme.Tile(f, (i - 1) * 262, -34, 252, 92, d.title)
+        local tile = Theme.Tile(f, (i - 1) * 262, -34, 252, 128, d.title)
         tile.value:SetFontObject("GameFontNormalLarge")
         tile.value:ClearAllPoints()
         tile.value:SetPoint("TOPLEFT", 10, -28)
-        tile.sub:SetPoint("TOPLEFT", 10, -56)
+        tile.sub:ClearAllPoints()
+        tile.sub:SetPoint("TOPLEFT", 10, -50)
+        tile.sub:SetWordWrap(false)
         tile.sub:SetWidth(232)
         tile.sub:SetJustifyH("LEFT")
         Dash[d.key .. "Tile"] = tile
@@ -234,25 +236,25 @@ function Dash.Create(parent)
     for i = 1, 3 do
         local bar = marginTile:CreateTexture(nil, "ARTWORK")
         bar:SetSize(1, 6)
-        bar:SetPoint("TOPLEFT", 10, -58 - (i - 1) * 9)
+        bar:SetPoint("TOPLEFT", 10, -70 - (i - 1) * 9)
         bar:SetColorTexture(barColors[i][1], barColors[i][2], barColors[i][3], barColors[i][4])
         marginTile.bars[i] = bar
     end
     local legend = W.CreateFontString(marginTile, "", "GameFontHighlightSmall")
-    legend:SetPoint("TOPLEFT", 10, -84)
+    legend:SetPoint("TOPLEFT", 10, -100)
     legend:SetWidth(232)
     legend:SetJustifyH("LEFT")
     legend:SetTextColor(Theme.c.muted[1], Theme.c.muted[2], Theme.c.muted[3])
     marginTile.legend = legend
 
     -- ledger card + flow card
-    local ledger = Theme.Card(f, 0, -138, 512, 190, GF.L["Ledger"])
+    local ledger = Theme.Card(f, 0, -170, 512, 160, GF.L["Ledger"])
     Dash.ledgerText = W.CreateFontString(ledger, "", "GameFontHighlightSmall")
     Dash.ledgerText:SetPoint("TOPLEFT", 10, -32)
     Dash.ledgerText:SetWidth(492)
     Dash.ledgerText:SetJustifyH("LEFT")
     Dash.ledgerText:SetJustifyV("TOP")
-    local flow = Theme.Card(f, 526, -138, 512, 190, GF.L["Gold flow"])
+    local flow = Theme.Card(f, 526, -170, 512, 160, GF.L["Gold flow"])
     Dash.flowText = W.CreateFontString(flow, "", "GameFontHighlightSmall")
     Dash.flowText:SetPoint("TOPLEFT", 10, -32)
     Dash.flowText:SetWidth(492)

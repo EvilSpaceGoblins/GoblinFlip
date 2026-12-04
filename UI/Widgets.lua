@@ -21,6 +21,21 @@ function Widgets.CreateButton(parent, text, width, height)
     return btn
 end
 
+--- A clickable list row: flat background and hover tint. Use this, not CreateButton, whenever the
+--- row carries its own icon or text lines (the push-button art would draw underneath them).
+function Widgets.CreateRow(parent, width, height)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetSize(width, height)
+    local Theme = GF.UI.Theme
+    local bg = row:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(Theme.c.panelRaised[1], Theme.c.panelRaised[2], Theme.c.panelRaised[3], 0.45)
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(Theme.c.hover[1], Theme.c.hover[2], Theme.c.hover[3], Theme.c.hover[4])
+    return row
+end
+
 --- Create a standard check button.
 ---@param parent Frame
 ---@param label string

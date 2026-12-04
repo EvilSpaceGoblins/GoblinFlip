@@ -1,5 +1,5 @@
 -- Deliberately non-fluent widget methods: invalid SetPoint chains must fail.
-local M = {frames = {}, fonts = {}, messages = {}, now = 1000, money = 1000000}
+local M = {frames = {}, fonts = {}, all = {}, messages = {}, now = 1000, money = 1000000}
 local methods = {}
 local function object(kind, name, parent)
     local o = {kind = kind, name = name, parent = parent, shown = true, scripts = {}, events = {}, width = 800, height = 500}
@@ -11,7 +11,28 @@ local function object(kind, name, parent)
         end
     end})
     if name then _G[name] = o end
+    o.points = {}
+    M.all[#M.all + 1] = o
     return o
+end
+-- Approximate FRIZQT character widths and line heights per font object, rounded up so that
+-- layout checks err towards "does not fit".
+local FONT = {Small = {5.8, 12}, Normal = {6.8, 14}, Large = {8.8, 18}, Huge = {11.5, 24}}
+local function fontOf(name)
+    name = tostring(name or "")
+    if name:find("Huge") then return FONT.Huge end
+    if name:find("Large") then return FONT.Large end
+    if name:find("Small") then return FONT.Small end
+    return FONT.Normal
+end
+function M.TextWidth(text, font)
+    text = tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local widest, lines = 0, 0
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        local _, n = line:gsub("[^\128-\191]", "")
+        widest, lines = math.max(widest, n * fontOf(font)[1]), lines + 1
+    end
+    return widest, lines, fontOf(font)[2]
 end
 function methods:SetScript(event, fn) self.scripts[event] = fn end
 function methods:GetScript(event) return self.scripts[event] end
@@ -25,13 +46,35 @@ function methods:SetText(text)
     if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self, false) end
 end
 function methods:GetText() return self.text or "" end
-function methods:SetPoint(...) assert(type(self) == "table", "SetPoint requires self"); self.point = {...} end
-function methods:SetAllPoints() self.allPoints = true end
+function methods:SetPoint(point, a, b, c, d)
+    assert(type(self) == "table", "SetPoint requires self")
+    self.point = {point, a, b, c, d}
+    local rel, relPoint, x, y
+    if type(a) == "number" then x, y = a, b
+    else
+        rel = a
+        if type(b) == "string" then relPoint, x, y = b, c, d else x, y = b, c end
+    end
+    self.points[point] = {rel = rel, relPoint = relPoint or point, x = x or 0, y = y or 0}
+end
+function methods:ClearAllPoints() self.points = {} end
+function methods:SetAllPoints(target)
+    self.allPoints = true
+    self.points = {TOPLEFT = {rel = target, relPoint = "TOPLEFT", x = 0, y = 0},
+        BOTTOMRIGHT = {rel = target, relPoint = "BOTTOMRIGHT", x = 0, y = 0}}
+end
+function methods:SetColorTexture(r, g, b, a) self.colorTex = {r, g, b, a or 1} end
+function methods:SetTexture(value) self.texture = value end
+function methods:SetFontObject(value) self.fontObject = value end
+function methods:SetWordWrap(value) self.wordWrap = value end
+function methods:SetJustifyH(value) self.justifyH = value end
+function methods:SetScrollChild(child) self.scrollChild = child; child.scrollOwner = self end
+function methods:GetStringWidth() return (M.TextWidth(self.text, self.fontObject)) end
 function methods:SetParent(parent) self.parent = parent end
 function methods:GetParent() return self.parent end
-function methods:SetSize(w, h) self.width, self.height = w, h end
-function methods:SetWidth(w) self.width = w end
-function methods:SetHeight(h) self.height = h end
+function methods:SetSize(w, h) self.width, self.height, self.wset, self.hset = w, h, true, true end
+function methods:SetWidth(w) self.width, self.wset = w, true end
+function methods:SetHeight(h) self.height, self.hset = h, true end
 function methods:GetWidth() return self.width end
 function methods:GetHeight() return self.height end
 function methods:SetScale(scale) self.scale = scale end
@@ -49,8 +92,8 @@ end
 function methods:SetShown(value) if value then self:Show() else self:Hide() end end
 function methods:IsShown() return self.shown end
 function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
-function methods:CreateTexture() return object("Texture", nil, self) end
-function methods:CreateFontString() local fs = object("FontString", nil, self); M.fonts[#M.fonts + 1] = fs; return fs end
+function methods:CreateTexture(_, layer) local t = object("Texture", nil, self); t.layer = layer; return t end
+function methods:CreateFontString(_, _, font) local fs = object("FontString", nil, self); fs.fontObject = font; M.fonts[#M.fonts + 1] = fs; return fs end
 function methods:GetFontString() self.font = self.font or object("FontString", nil, self); return self.font end
 function methods:SetChecked(value) self.checked = value == true end
 function methods:GetChecked() return self.checked end
@@ -71,6 +114,7 @@ function M.Install()
     _G.securecallfunction = function(fn, ...) return fn(...) end
     _G.CreateFrame = function(kind, name, parent, template)
         local f = object(kind, name, parent)
+        f.template = template
         if template and template:find("BasicFrameTemplate") then
             f.CloseButton, f.TitleText = object("Button", nil, f), object("FontString", nil, f)
         end

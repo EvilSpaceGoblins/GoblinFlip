@@ -52,6 +52,40 @@ local TABS = {
     {"health", "Health / setup", "Interface\\Icons\\INV_Misc_QuestionMark"},
 }
 
+--- Places the tab row. With icons each tab needs its label plus 32 px, without icons plus 12 px;
+--- spare width is shared out evenly. If even that is too wide the labels use the small font.
+function UI.LayoutTabs(tabs, labelWidth, textTotal, top)
+    local gap, avail = 2, UI.DESIGN_W - 40
+    local room = avail - (#tabs - 1) * gap
+    local pad, icons = 32, true
+    if textTotal + #tabs * pad > room then pad, icons = 12, false end
+    if textTotal + #tabs * pad > room then
+        textTotal = 0
+        for i, b in ipairs(tabs) do
+            b.label:SetFontObject("GameFontHighlightSmall")
+            labelWidth[i] = math.ceil(b.label:GetStringWidth())
+            textTotal = textTotal + labelWidth[i]
+        end
+    end
+    local extra = math.max(0, math.floor((room - textTotal - #tabs * pad) / #tabs))
+    local x = 20
+    for i, b in ipairs(tabs) do
+        local width = labelWidth[i] + pad + extra
+        b:SetWidth(width)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", x, -top)
+        b.icon:SetShown(icons)
+        b.label:ClearAllPoints()
+        if icons then
+            b.icon:SetPoint("LEFT", 6 + math.floor(extra / 2), 0)
+            b.label:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
+        else
+            b.label:SetPoint("CENTER")
+        end
+        x = x + width + gap
+    end
+end
+
 function UI.Build(parent)
     local Theme = UI.Theme
     local root = CreateFrame("Frame", nil, parent)
@@ -90,19 +124,22 @@ function UI.Build(parent)
 
     -- tab row with a rule underneath
     local tabsTop = UI.BANNER_H + 6
-    local tabW = math.floor((UI.DESIGN_W - 40) / #TABS)
+    local tabs, labelWidth = {}, {}
+    local textTotal = 0
     for i, entry in ipairs(TABS) do
         local id = entry[1]
-        local b = Theme.TabButton(root, GF.L[entry[2]], entry[3], tabW - 4, UI.TABS_H)
-        b:SetPoint("TOPLEFT", 20 + (i - 1) * tabW, -tabsTop)
+        local b = Theme.TabButton(root, GF.L[entry[2]], entry[3], 80, UI.TABS_H)
         b:SetScript("OnClick", function() UI.SelectPage(id) end)
-        UI.nav[id] = b
+        UI.nav[id], tabs[i] = b, b
+        labelWidth[i] = math.ceil(math.max(b.label:GetStringWidth() or 0, #GF.L[entry[2]] * 5))
+        textTotal = textTotal + labelWidth[i]
         local page = CreateFrame("Frame", nil, root)
         page:SetPoint("TOPLEFT", 20, -(tabsTop + UI.TABS_H + 10))
         page:SetPoint("BOTTOMRIGHT", -20, UI.FOOTER_H + 4)
         page:Hide()
         UI.pages[id] = page
     end
+    UI.LayoutTabs(tabs, labelWidth, textTotal, tabsTop)
     local rule = root:CreateTexture(nil, "BORDER")
     rule:SetColorTexture(Theme.c.border[1], Theme.c.border[2], Theme.c.border[3], 1)
     rule:SetHeight(1)

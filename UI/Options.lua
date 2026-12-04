@@ -416,7 +416,7 @@ function Options.CreateAlertsTab()
     Widgets.CreateFontString(frame, GF.L["Min Profit (gold)"], "GameFontNormalSmall"):SetPoint("LEFT", Options.minProfitAlertBox, "RIGHT", 10, 0)
 
     Options.minROIAlertBox = Widgets.CreateEditBox(frame, 60, 24, 5, true)
-    Options.minROIAlertBox:SetPoint("LEFT", Options.minProfitAlertBox, "RIGHT", 80, 0)
+    Options.minROIAlertBox:SetPoint("TOPLEFT", Options.minProfitAlertBox, "BOTTOMLEFT", 0, -8)
     Options.minROIAlertBox:SetScript("OnEnterPressed", function(self)
         local val = tonumber(self:GetText())
         if val and val >= 0 then GF.UI.SetSetting("alertMinRoi", val) end

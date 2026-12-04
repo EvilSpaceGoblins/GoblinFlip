@@ -107,7 +107,7 @@ function ResultsTable.Create(parent)
     local scroll, content = Widgets.CreateScrollFrame(frame, 400, 470)
     scroll:SetPoint("TOPLEFT", 4, -36)
     scroll:SetPoint("BOTTOMRIGHT", -26, 4)
-    content:SetWidth(396)
+    content:SetWidth(380)
     ResultsTable.scrollFrame = scroll
     ResultsTable.content = content
     scroll:SetScript("OnVerticalScroll", function(self, offset)

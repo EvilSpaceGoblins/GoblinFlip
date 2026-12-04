@@ -192,14 +192,16 @@ function View.Create(parent)
         if ok then GF.UI.FarmHUD.Show() end
         View.Refresh()
     end)
-    View.stop = W.CreateButton(bar, GF.L["Stop and save"], 120, 26)
+    View.stop = W.CreateButton(bar, GF.L["Stop and save"], 165, 26)
     View.stop:SetPoint("LEFT", View.start, "RIGHT", 6, 0)
     View.stop:SetScript("OnClick", function() GF.UI.Action(GF.App.FarmStop, GF.App); View.Refresh() end)
     local hud = W.CreateButton(bar, GF.L["Show HUD"], 100, 26)
     hud:SetPoint("LEFT", View.stop, "RIGHT", 6, 0)
     hud:SetScript("OnClick", function() GF.UI.FarmHUD.Toggle() end)
     View.summary = W.CreateFontString(bar, "", "GameFontHighlight")
+    View.summary:SetPoint("LEFT", hud, "RIGHT", 12, 0)
     View.summary:SetPoint("RIGHT", -14, 0)
+    View.summary:SetWordWrap(false)
     View.summary:SetJustifyH("RIGHT")
 
     -- left list
@@ -225,7 +227,7 @@ function View.Create(parent)
     content:SetHeight(View.maxRows * ROW_H)
     View.rowButtons = {}
     for i = 1, View.maxRows do
-        local b = W.CreateButton(content, "", LIST_W - 34, ROW_H - 2)
+        local b = W.CreateRow(content, LIST_W - 34, ROW_H - 2)
         b:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
         b.selectedTex = b:CreateTexture(nil, "BACKGROUND")
         b.selectedTex:SetAllPoints()

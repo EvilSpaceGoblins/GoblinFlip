@@ -53,6 +53,7 @@ jobs:
         run: find . -name '*.lua' -exec luac5.1 -p {} \;
       - run: lua5.1 Tests/run.lua
       - run: GF_TEST_LOCALE=deDE lua5.1 Tests/run.lua
+      - run: lua5.1 Tests/layout.lua
 
       - name: Decide the version
         id: version

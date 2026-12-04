@@ -134,10 +134,14 @@ function Panel.Create(parent)
     end
 
     -- latest results
-    local list = Theme.Card(f, 14, -194, 760, 300, GF.L["Latest results"])
+    -- the AH tab is only about 443 px high: show as many rows as fit above the bottom buttons
+    local height = parent:GetHeight()
+    if not height or height < 300 then height = 443 end
+    local fit = math.max(1, math.min(Panel.maxRows, math.floor((height - 194 - 52 - 34) / 26)))
+    local list = Theme.Card(f, 14, -194, 760, 34 + fit * 26, GF.L["Latest results"])
     Panel.empty = W.CreateFontString(list, "", "GameFontNormal")
     Panel.empty:SetPoint("TOPLEFT", 14, -40)
-    for i = 1, Panel.maxRows do
+    for i = 1, fit do
         local row = CreateFrame("Button", nil, list)
         row:SetSize(740, 24)
         row:SetPoint("TOPLEFT", 8, -28 - (i - 1) * 26)

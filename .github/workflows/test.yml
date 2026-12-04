@@ -19,5 +19,9 @@ jobs:
         run: find . -name '*.lua' -exec luac${{ matrix.lua }} -p {} \;
       - run: lua${{ matrix.lua }} Tests/run.lua
       - run: GF_TEST_LOCALE=deDE lua${{ matrix.lua }} Tests/run.lua
+      - name: Layout check (overlaps and spill-outs)
+        run: |
+          lua${{ matrix.lua }} Tests/layout.lua
+          GF_TEST_LOCALE=deDE lua${{ matrix.lua }} Tests/layout.lua
       - name: Verify release packaging
         run: python3 scripts/package.py

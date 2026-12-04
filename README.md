@@ -60,6 +60,7 @@ The window opens as a tab in the auction house or on its own. There is also an e
 ```sh
 lua Tests/run.lua
 GF_TEST_LOCALE=deDE lua Tests/run.lua
+lua Tests/layout.lua          # fails on overlapping widgets; GF_SVG=<dir> draws each screen
 python3 scripts/package.py   # writes dist/GoblinFlip.zip
 ```
 
