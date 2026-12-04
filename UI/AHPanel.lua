@@ -61,9 +61,15 @@ function Panel.Refresh()
     Panel.empty:SetShown(#rows == 0)
     Panel.empty:SetText(#rows == 0 and ((app.lastScanAt or 0) > 0 and GF.L["The last scan found nothing that meets your filters."]
         or GF.L["No scan yet. Press Scan."]) or "")
+    -- the AH tab is only about 443 px high: show as many rows as fit above the bottom buttons
+    local parent = Panel.frame:GetParent()
+    local height = parent and parent:GetHeight()
+    if not height or height < 300 then height = 443 end
+    local fit = math.max(1, math.min(Panel.maxRows, math.floor((height - 194 - 52 - 34) / 26)))
+    Panel.list:SetHeight(34 + fit * 26)
     local iconFn = (_G.C_Item and _G.C_Item.GetItemIconByID) or _G.GetItemIcon
     for i, row in ipairs(Panel.rows) do
-        local r = rows[i]
+        local r = i <= fit and rows[i] or nil
         if r then
             row.data = r
             row.name:SetText(r.itemName or ("#" .. tostring(r.itemId)))
@@ -134,14 +140,11 @@ function Panel.Create(parent)
     end
 
     -- latest results
-    -- the AH tab is only about 443 px high: show as many rows as fit above the bottom buttons
-    local height = parent:GetHeight()
-    if not height or height < 300 then height = 443 end
-    local fit = math.max(1, math.min(Panel.maxRows, math.floor((height - 194 - 52 - 34) / 26)))
-    local list = Theme.Card(f, 14, -194, 760, 34 + fit * 26, GF.L["Latest results"])
+    local list = Theme.Card(f, 14, -194, 760, 34 + Panel.maxRows * 26, GF.L["Latest results"])
+    Panel.list = list
     Panel.empty = W.CreateFontString(list, "", "GameFontNormal")
     Panel.empty:SetPoint("TOPLEFT", 14, -40)
-    for i = 1, fit do
+    for i = 1, Panel.maxRows do
         local row = CreateFrame("Button", nil, list)
         row:SetSize(740, 24)
         row:SetPoint("TOPLEFT", 8, -28 - (i - 1) * 26)

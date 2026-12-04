@@ -84,6 +84,8 @@ local cache, forced = {}, {}
 local rectOf
 
 local function natural(o, width)
+    -- UIDropDownMenuTemplate draws 25 px of art on each side of its set width and is 32 px high
+    if o.template == "UIDropDownMenuTemplate" then return ((o.wset and o.width) or 100) + 50, 32 end
     if o.kind ~= "FontString" then return (o.wset and o.width) or 0, (o.hset and o.height) or 0 end
     local textWidth, lines, lineHeight = mock.TextWidth(o.text, o.fontObject)
     local w = width or ((o.wset and o.width) or textWidth)
@@ -165,6 +167,7 @@ end
 local function kindOf(o)
     if o.kind == "FontString" then return (o.text and o.text ~= "") and "text" or nil end
     if o.kind == "Button" or o.kind == "CheckButton" or o.kind == "EditBox" then return "widget" end
+    if o.template == "UIDropDownMenuTemplate" then return "widget" end
     if o.kind == "Texture" then
         if o.texture then return "icon" end
         -- small colour bars drawn as content (not backgrounds, borders or row accents)
@@ -179,6 +182,7 @@ end
 
 local function label(o)
     local text = o.text
+    if type(text) == "table" then text = text.text end
     if (not text or text == "") and o.label then text = o.label.text end
     if (not text or text == "") and o.kind == "Texture" then text = o.colorTex and "bar" or "icon" end
     text = tostring(text or o.kind):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("\n", " / ")
@@ -197,7 +201,7 @@ end
 --- All issues of one screen: root is the screen's frame, area its size.
 local function check(root)
     cache = {}
-    local elements, issues, seen = {}, {}, {}
+    local elements, issues, seen, cut = {}, {}, {}, {}
     local function issue(text)
         if not seen[text] then seen[text] = true; issues[#issues + 1] = text end
     end
@@ -205,6 +209,15 @@ local function check(root)
         local kind = o ~= root and isUnder(o, root) and visible(o, root) and kindOf(o)
         if kind then
             local rect = rectOf(o)
+            -- InputBoxTemplate draws its border outside the frame
+            if rect and o.template == "InputBoxTemplate" then rect = {l = rect.l - 6, t = rect.t, r = rect.r + 4, b = rect.b} end
+            -- text that may not wrap and is wider than its space is cut off with "..." by the client
+            if rect and kind == "text" and o.wordWrap == false then
+                local need = mock.TextWidth(o.text, o.fontObject)
+                if need > rect.r - rect.l + 1 then
+                    cut[#cut + 1] = string.format("cut with '...' (%d px short): %s", math.floor(need - (rect.r - rect.l)), label(o))
+                end
+            end
             if rect and rect.r - rect.l > 0 and rect.b - rect.t > 0 then
                 local e = {o = o, kind = kind, rect = rect, shownRect = rect}
                 -- scroll viewports clip their content
@@ -276,7 +289,7 @@ local function check(root)
             end
         end
     end
-    return issues, elements
+    return issues, elements, cut
 end
 
 local function svg(path, w, h, elements)
@@ -295,7 +308,7 @@ local function svg(path, w, h, elements)
         local r = e.shownRect
         if e.kind == "widget" then
             rect(r, e.o.template == "UIPanelButtonTemplate" and "#5a1612" or "#241c14", "#8a6a30")
-            if e.o.text and e.o.text ~= "" then
+            if type(e.o.text) == "string" and e.o.text ~= "" then
                 out[#out + 1] = string.format('<text x="%.1f" y="%.1f" font-size="11" fill="#ffd100" text-anchor="middle">%s</text>',
                     (r.l + r.r) / 2, (r.t + r.b) / 2 + 4, (label(e.o):gsub("&", "&amp;"):gsub("<", "&lt;")))
             end
@@ -306,7 +319,22 @@ local function svg(path, w, h, elements)
                 or (tostring(e.o.fontObject):find("Small") and 10 or 12))
             local plain = tostring(e.o.text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
             local n = 0
+            local lines = {}
+            local per = mock.TextWidth("x", e.o.fontObject)
             for line in (plain .. "\n"):gmatch("([^\n]*)\n") do
+                local fits = math.max(1, math.floor((r.r - r.l) / per))
+                if e.o.wordWrap ~= false and mock.TextWidth(line, e.o.fontObject) > r.r - r.l + 1 then
+                    local current = ""
+                    for word in line:gmatch("%S+") do
+                        if current ~= "" and #current + #word + 1 > fits then lines[#lines + 1] = current; current = word
+                        else current = current == "" and word or (current .. " " .. word) end
+                    end
+                    lines[#lines + 1] = current
+                else
+                    lines[#lines + 1] = line
+                end
+            end
+            for _, line in ipairs(lines) do
                 if line ~= "" then
                     local right = e.o.justifyH == "RIGHT"
                     out[#out + 1] = string.format('<text x="%.1f" y="%.1f" font-size="%d" fill="#ece3cc" text-anchor="%s" textLength="%.1f" lengthAdjust="spacingAndGlyphs">%s</text>',
@@ -324,10 +352,17 @@ local function svg(path, w, h, elements)
 end
 
 -- ------------------------------------------------------------------------------------- screens
-local total, report = 0, {}
+local total, report, warnings, warned = 0, {}, {}, {}
 local function screen(name, root, w, h)
     forced = {[root] = {l = 0, t = 0, r = w, b = h}, [UIParent] = {l = 0, t = 0, r = 1920, b = 1080}}
-    local issues, elements = check(root)
+    local issues, elements, cut = check(root)
+    local reported = {}
+    for _, text in ipairs(cut) do
+        if not reported[text] and not warned[text] then
+            reported[text], warned[text] = true, true
+            warnings[#warnings + 1] = "   " .. name .. ": " .. text
+        end
+    end
     elements.root = root
     local dir = os.getenv("GF_SVG")
     if dir then svg(dir .. "/" .. name .. ".svg", w, h, elements) end
@@ -345,6 +380,15 @@ for id, page in pairs(GF.UI.pages) do assert(page, id) end
 local order = {}
 for id in pairs(GF.UI.pages) do order[#order + 1] = id end
 table.sort(order)
+local captions = {}
+for id, button in pairs(GF.UI.nav) do
+    local caption = button.label.text
+    if captions[caption] then
+        total = total + 1
+        report[#report + 1] = string.format("== tabs\n   '%s' and '%s' are both labelled '%s'", captions[caption], id, caption)
+    end
+    captions[caption] = id
+end
 for _, id in ipairs(order) do
     GF.UI.SelectPage(id)
     if GF.UI.CraftingView and id == "crafting" and GF.UI.CraftingView.rowButtons[1] then GF.UI.CraftingView.rowButtons[1]:Click() end
@@ -377,5 +421,6 @@ GF.UI.FarmHUD.Show()
 screen("farm-hud", GF.UI.FarmHUD.frame, 260, 96)
 
 print(table.concat(report, "\n"))
+if #warnings > 0 then print("truncated (warning only):\n" .. table.concat(warnings, "\n")) end
 print(string.format("layout: %d issues (%s)", total, GetLocale()))
 os.exit(total == 0 and 0 or 1)

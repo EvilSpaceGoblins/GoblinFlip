@@ -50,7 +50,7 @@ function Filters.Create(parent)
     Filters.widgets.strategyLabel:SetPoint("TOPLEFT", 10, y)
     y = y - 18
 
-    Filters.widgets.strategyDropdown = Widgets.CreateDropdown(frame, 280, {
+    Filters.widgets.strategyDropdown = Widgets.CreateDropdown(frame, 230, {
         { value = GF.STRATEGY_VENDOR, text = GF.L["Vendor Flips"] },
         { value = GF.STRATEGY_DISENCHANT, text = GF.L["Disenchant"] },
     }, function(value)
@@ -135,7 +135,7 @@ function Filters.Create(parent)
         { value = 3, text = Widgets.ColorQuality(GF.L["Rare"], 3) },
         { value = 4, text = Widgets.ColorQuality(GF.L["Epic"], 4) },
     }
-    Filters.widgets.qualityDropdown = Widgets.CreateDropdown(frame, 280, qualityItems, function(value)
+    Filters.widgets.qualityDropdown = Widgets.CreateDropdown(frame, 230, qualityItems, function(value)
         GF.UI.SetSetting("qualityFilter", value == -1 and {} or {[value] = true})
         if Filters.onChange then Filters.onChange() end
     end)

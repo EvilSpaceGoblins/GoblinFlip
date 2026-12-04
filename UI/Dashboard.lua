@@ -47,8 +47,7 @@ function Dash.Format(o)
     t.soldSub = string.format("%d %s", m.disposedTransactions, GF.L["disposed"])
     t.margin = signedMoney(m.realizedProfit)
     if m.realizedCost > 0 then
-        t.marginSub = string.format("%.0f%% ROI  ·  %s %s", m.realizedRoi or 0,
-            money(m.realizedCost), GF.L["realized cost"])
+        t.marginSub = string.format("%.0f%% ROI · %s", m.realizedRoi or 0, money(m.realizedCost))
     else
         t.marginSub = "-"
     end
@@ -117,10 +116,9 @@ function Dash.Refresh()
         bar:SetShown(widths[i] > 0)
     end
     if Dash.marginTile.legend then
-        Dash.marginTile.legend:SetText(string.format("%s %s · %s %s · %s %s",
-            GF.L["Bought"], money(metrics.confirmedSpend or 0),
-            GF.L["Sold"], money(metrics.realizedProceeds or 0),
-            GF.L["Margin"], signedMoney(metrics.realizedProfit or 0)))
+        -- colour key for the three bars; the amounts themselves are in the tiles
+        Dash.marginTile.legend:SetText(string.format("|cfff5c252%s|r · |cff4ccc59%s|r · |cff8cb3e6%s|r",
+            GF.L["Bought"], GF.L["Sold"], GF.L["Margin"]))
     end
 
     -- ledger card

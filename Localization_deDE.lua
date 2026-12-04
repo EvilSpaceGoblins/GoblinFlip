@@ -8,6 +8,7 @@ local _, GF = ...
 GF.locale = "deDE"
 
 local deDE = {
+    ["Cancel scan"] = "Scan abbrechen", ["Live quote"] = "Live-Angebot",
     ["Open the GoblinFlip window when the auction house opens"] = "GoblinFlip-Fenster öffnen, wenn das Auktionshaus aufgeht",
     ["Read professions automatically after login"] = "Berufe nach dem Login automatisch lesen",
     ["Opens each profession window briefly to save its recipes. Off: recipes are saved when you open a profession yourself."] = "Öffnet jedes Berufsfenster kurz, um die Rezepte zu speichern. Aus: Rezepte werden beim eigenen Öffnen gespeichert.",
@@ -163,7 +164,7 @@ local deDE = {
     ["History"] = "Verlauf",
     ["Ledger"] = "Buchhaltung",
     ["Settings"] = "Einstellungen",
-    ["Dashboard"] = "Übersicht",
+    ["Dashboard"] = "Dashboard",
     ["Scan"] = "Scannen",
     ["Scanning"] = "Scannen...",
     ["Refresh selected"] = "Ausgewählte aktualisieren",

@@ -179,11 +179,11 @@ function View.Create(parent)
     local bar = Theme.Panel(CreateFrame("Frame", nil, f))
     bar:SetPoint("TOPLEFT")
     bar:SetPoint("TOPRIGHT")
-    bar:SetHeight(46)
+    bar:SetHeight(64)
     local label = W.CreateFontString(bar, GF.L["Farm name"], "GameFontNormalSmall")
-    label:SetPoint("LEFT", 12, 0)
+    label:SetPoint("TOPLEFT", 12, -15)
     View.name = W.CreateEditBox(bar, 180, 22, 40)
-    View.name:SetPoint("LEFT", 90, 0)
+    View.name:SetPoint("TOPLEFT", 90, -10)
     View.name:SetText("Farm")
     View.start = W.CreateButton(bar, GF.L["Start farming"], 120, 26)
     View.start:SetPoint("LEFT", View.name, "RIGHT", 12, 0)
@@ -199,15 +199,15 @@ function View.Create(parent)
     hud:SetPoint("LEFT", View.stop, "RIGHT", 6, 0)
     hud:SetScript("OnClick", function() GF.UI.FarmHUD.Toggle() end)
     View.summary = W.CreateFontString(bar, "", "GameFontHighlight")
-    View.summary:SetPoint("LEFT", hud, "RIGHT", 12, 0)
-    View.summary:SetPoint("RIGHT", -14, 0)
+    View.summary:SetPoint("TOPLEFT", 12, -42)
+    View.summary:SetPoint("TOPRIGHT", -14, -42)
     View.summary:SetWordWrap(false)
-    View.summary:SetJustifyH("RIGHT")
+    View.summary:SetJustifyH("LEFT")
 
     -- left list
     local list = Theme.Panel(CreateFrame("Frame", nil, f))
-    list:SetPoint("TOPLEFT", 0, -56)
-    list:SetSize(LIST_W, 530)
+    list:SetPoint("TOPLEFT", 0, -72)
+    list:SetSize(LIST_W, 514)
     local modes = {{"sessions", GF.L["Sessions"]}, {"ranking", GF.L["Ranking"]}}
     for i, m in ipairs(modes) do
         local chip = Theme.Chip(list, m[2], 120, 24)
@@ -253,7 +253,7 @@ function View.Create(parent)
 
     -- right detail
     local pane = Theme.Panel(CreateFrame("Frame", nil, f))
-    pane:SetPoint("TOPLEFT", LIST_W + 10, -56)
+    pane:SetPoint("TOPLEFT", LIST_W + 10, -72)
     pane:SetPoint("BOTTOMRIGHT")
     local d = {numbers = {}, lootRows = {}}
     View.detail = d
@@ -263,7 +263,7 @@ function View.Create(parent)
     d.sub = W.CreateFontString(pane, "", "GameFontHighlightSmall")
     d.sub:SetPoint("TOPLEFT", 16, -44)
     d.sub:SetTextColor(Theme.c.muted[1], Theme.c.muted[2], Theme.c.muted[3])
-    local numbers = Theme.Card(pane, 12, -70, 604, 100, GF.L["Numbers"])
+    local numbers = Theme.Card(pane, 12, -66, 604, 100, GF.L["Numbers"])
     for i = 1, 6 do
         local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
         local label = W.CreateFontString(numbers, "", "GameFontHighlightSmall")
@@ -273,7 +273,7 @@ function View.Create(parent)
         value:SetPoint("TOPLEFT", 12 + col * 198, -42 - row * 34)
         d.numbers[i] = {label = label, value = value}
     end
-    local loot = Theme.Card(pane, 12, -180, 604, 340, GF.L["Loot and best use"])
+    local loot = Theme.Card(pane, 12, -172, 604, 340, GF.L["Loot and best use"])
     d.lootEmpty = W.CreateFontString(loot, "", "GameFontHighlightSmall")
     d.lootEmpty:SetPoint("TOPLEFT", 12, -34)
     for i = 1, View.maxLoot do

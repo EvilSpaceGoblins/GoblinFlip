@@ -311,14 +311,14 @@ function Crafting.Create(parent)
     -- top row: mode chips on the left, status text, filters
     local modes = {{"recipes", GF.L["All recipes"]}, {"profitable", GF.L["Profitable"]}, {"sell", GF.L["What I can sell"]}}
     for i, m in ipairs(modes) do
-        local chip = Theme.Chip(f, m[2], 150, 28)
+        local chip = Theme.Chip(f, m[2], 172, 28)
         chip.mode = m[1]
-        chip:SetPoint("TOPLEFT", (i - 1) * 156, 0)
+        chip:SetPoint("TOPLEFT", (i - 1) * 178, 0)
         chip:SetScript("OnClick", function() Crafting.SetMode(m[1]) end)
         Crafting.chips[i] = chip
     end
     Crafting.header = W.CreateFontString(f, "", "GameFontHighlightSmall")
-    Crafting.header:SetPoint("TOPLEFT", 480, -8)
+    Crafting.header:SetPoint("TOPLEFT", 545, -8)
     Crafting.header:SetPoint("TOPRIGHT", -5, -8)
     Crafting.header:SetJustifyH("RIGHT")
     Crafting.header:SetTextColor(Theme.c.muted[1], Theme.c.muted[2], Theme.c.muted[3])

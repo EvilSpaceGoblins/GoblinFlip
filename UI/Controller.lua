@@ -118,7 +118,7 @@ function UI.Build(parent)
     UI.latestData = W.CreateButton(banner, GF.L["Latest data"], 110, 26)
     UI.latestData:SetPoint("LEFT", UI.scanButton, "RIGHT", 6, 0)
     UI.latestData:SetScript("OnClick", function() GF.App:ClearSnapshotView(); UI.SelectPage("trade") end)
-    UI.cancelScan = W.CreateButton(banner, GF.L["Cancel scan"], 100, 26)
+    UI.cancelScan = W.CreateButton(banner, GF.L["Cancel scan"], 118, 26)
     UI.cancelScan:SetPoint("LEFT", UI.latestData, "RIGHT", 6, 0)
     UI.cancelScan:SetScript("OnClick", function() GF.App:CancelScan() end)
 
