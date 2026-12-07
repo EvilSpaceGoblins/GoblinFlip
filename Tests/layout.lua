@@ -61,6 +61,20 @@ for i = 1, 3 do
     app:FarmStop()
 end
 app:FarmStart("Winterspring")
+-- price history for 40 items over 12 days, with today's scan cheaper so flips, rare finds and a watchlist exist
+local PH = GF.Domain.PriceHistory
+local store = app:HistoryStore("m", true)
+for d = 11, 0, -1 do
+    local scan = {}
+    for id = 1, 40 do
+        local base = 12345 * id
+        local price = d == 0 and math.floor(base * (id % 3 == 0 and 0.6 or 0.8)) or base
+        scan[id] = {price = price, qty = 50, min = price, minQty = 7}
+    end
+    PH.Record(store, scan, now - d * D)
+end
+for id = 1, 3 do app:SetWatched(id, true) end
+app:SetPriceAlert(2, 5000, 90000000)
 local rows = {}
 for i = 1, 14 do
     rows[i] = {itemId = i, itemName = nameOf(i), quantity = 20, buyoutTotal = 1234567, profit = 987654, roi = 123.4,
@@ -392,6 +406,7 @@ end
 for _, id in ipairs(order) do
     GF.UI.SelectPage(id)
     if GF.UI.CraftingView and id == "crafting" and GF.UI.CraftingView.rowButtons[1] then GF.UI.CraftingView.rowButtons[1]:Click() end
+    if id == "market" then GF.UI.MarketView.Select(3) end
     if id == "trade" then GF.UI.ResultsTable.SelectRow(1); GF.UI.BuyPane.Refresh() end
     GF.UI.Notify("test")
     if id == "options" then

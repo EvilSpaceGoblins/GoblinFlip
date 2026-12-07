@@ -51,6 +51,19 @@ GF.TX_STATUS = {
 
 GF.Util = {}
 
+--- Item name by id, or nil while the client has not cached it. Newer clients keep this in C_Item and
+--- may no longer have the old global GetItemInfo, so ask C_Item first.
+function GF.Util.ItemName(itemId)
+    local C = _G.C_Item
+    for _, fn in ipairs({C and C.GetItemNameByID, C and C.GetItemInfo, _G.GetItemInfo}) do
+        if type(fn) == "function" then
+            local ok, name = pcall(fn, itemId)
+            if ok and type(name) == "string" and name ~= "" then return name end
+        end
+    end
+    return nil
+end
+
 function GF.Util.IsFiniteNumber(value)
     return type(value) == "number"
         and value == value

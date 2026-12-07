@@ -49,7 +49,7 @@ end
 --- Called when tooltip shows an item.
 ---@param tip Frame
 function Tooltip.OnTooltipSetItem(tip)
-    if not Tooltip.enabled then return end
+    if not Tooltip.enabled and not Tooltip.marketEnabled then return end
 
     local name, link = tip:GetItem()
     if not link then return end
@@ -65,11 +65,38 @@ function Tooltip.OnTooltipSetItem(tip)
     -- Get vendor price
     local vendorPrice = Tooltip.GetVendorPrice(itemId, link)
 
+    if Tooltip.marketEnabled then Tooltip.AddMarketLines(tip, itemId, vendorPrice) end
+    if not Tooltip.enabled then return end
+
     -- Get DE estimate
     local deData = Tooltip.GetDisenchantEstimate(itemId, link)
 
     -- Add lines
     Tooltip.AddLines(tip, vendorPrice, deData, link)
+end
+
+--- Lines from the price history: market value, cheapest now, usual price, 7-day change. The vendor
+--- price turns green when selling to a vendor beats the auction house after its cut.
+function Tooltip.AddMarketLines(tip, itemId, vendorPrice)
+    local info = GF.App and GF.App.GetMarketInfo and GF.App:GetMarketInfo(itemId)
+    if not info then return end
+    tip:AddLine(" ")
+    tip:AddLine("|cffFFD700GoblinFlip " .. GF.L["market"] .. "|r")
+    if info.market then tip:AddDoubleLine("  " .. GF.L["Market value (14 days)"], Widgets.FormatMoney(info.market), 1, 1, 1, 1, 1, 1) end
+    if info.cheapest then
+        tip:AddDoubleLine("  " .. GF.L["Cheapest at last scan"], Widgets.FormatMoney(info.cheapest) .. (info.cheapestQty and (" x" .. info.cheapestQty) or ""), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+    end
+    if info.usual and info.days >= 4 then tip:AddDoubleLine("  " .. GF.L["Usual price (30 days)"], Widgets.FormatMoney(info.usual), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8) end
+    if info.change7 then
+        local up = info.change7 >= 0
+        tip:AddDoubleLine("  " .. GF.L["7-day change"], string.format("%s%.0f%%", up and "+" or "", info.change7),
+            0.8, 0.8, 0.8, up and 0.3 or 0.9, up and 0.9 or 0.3, 0.3)
+    end
+    if vendorPrice and vendorPrice > 0 and info.market then
+        local resale = math.floor(info.market * (100 - (GF.App:AhCut())) / 100)
+        local better = vendorPrice > resale
+        tip:AddDoubleLine("  " .. GF.L["Vendor price"], Widgets.FormatMoney(vendorPrice), 0.8, 0.8, 0.8, better and 0.3 or 1, better and 1 or 1, better and 0.3 or 1)
+    end
 end
 
 --- Extract item ID from link.
@@ -185,6 +212,11 @@ function Tooltip.SetEnabled(enabled)
     if enabled and not Tooltip.hooked then
         Tooltip.Initialize()
     end
+end
+
+function Tooltip.SetMarketEnabled(enabled)
+    Tooltip.marketEnabled = enabled == true
+    if Tooltip.marketEnabled and not Tooltip.hooked then Tooltip.Initialize() end
 end
 
 --- Check if enabled.

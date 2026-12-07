@@ -13,8 +13,9 @@ local function money(copper) return GF.Util.FormatMoney(copper or 0) end
 local function hours(seconds) return string.format("%.1f h", seconds / 3600) end
 
 local function itemName(itemId)
-    local ok, name = pcall(function() return select(1, GetItemInfo(itemId)) end)
-    return (ok and type(name) == "string") and name or ("#" .. tostring(itemId))
+    local name = GF.Util.ItemName(itemId)
+    if name then return name end
+    return "#" .. tostring(itemId)
 end
 
 local function itemIcon(itemId)

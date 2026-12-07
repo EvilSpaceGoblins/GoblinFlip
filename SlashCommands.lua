@@ -29,6 +29,9 @@ local COMMANDS = {
             print("  /gf farm        - " .. GF.L["Farm sessions: start [name], stop, hud"])
             print("  /gf index       - " .. GF.L["Index all professions automatically"])
             print("  /gf status      - " .. GF.L["Show which data sources have data"])
+            print("  /gf market      - " .. GF.L["Open the market page"])
+            print("  /gf alert <itemId> below|above <price> - " .. GF.L["Price alert for an item"])
+            print("  /gf watch <itemId> - " .. GF.L["Add or remove an item on the watchlist"])
             print("  /gf minimap     - " .. GF.L["Minimap icon: show, hide, reset"])
             print("  /gf config      - " .. GF.L["Open the AddOns settings entry"])
             print("  /gf budget      - " .. GF.L["Reset session budget"])
@@ -93,6 +96,36 @@ local COMMANDS = {
             GF.Util.Print(string.format("  professions: read %s, auto %s (%d read)", tostring(pro.status), tostring(pro.auto), pro.autoCount or 0))
         end,
         help = GF.L["Show which data sources have data"],
+    },
+    alert = {
+        func = function(args)
+            local id, kind, amount = (args or ""):match("^(%d+)%s+(%a+)%s*(.*)$")
+            id = tonumber(id)
+            if not id then
+                GF.Util.Print("Usage: /gf alert <itemId> below|above <price, e.g. 12g 50s>   or   /gf alert <itemId> off")
+                return
+            end
+            if kind == "off" then GF.App:SetPriceAlert(id, nil, nil); GF.Util.Print(GF.L["Alert removed."]); return end
+            local copper, reason = GF.Util.ParseMoney(amount)
+            if (kind ~= "below" and kind ~= "above") or not copper then GF.Util.Print(reason or "Use below or above."); return end
+            local current = GF.App:PriceAlerts()[id] or {}
+            GF.App:SetPriceAlert(id, kind == "below" and copper or current.below, kind == "above" and copper or current.above)
+            GF.Util.Print(GF.L["Alert saved."])
+        end,
+        help = GF.L["Price alert for an item"],
+    },
+    watch = {
+        func = function(args)
+            local id = tonumber(args)
+            if not id then GF.Util.Print("Usage: /gf watch <itemId>"); return end
+            GF.App:SetWatched(id, not GF.App:IsWatched(id))
+            GF.UI.Open("market")
+        end,
+        help = GF.L["Add or remove an item on the watchlist"],
+    },
+    market = {
+        func = function() GF.UI.Open("market") end,
+        help = GF.L["Open the market page"],
     },
     minimap = {
         func = function(args)

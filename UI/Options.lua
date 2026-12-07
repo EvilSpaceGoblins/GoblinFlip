@@ -62,7 +62,7 @@ function Options.Create(parent)
     scroll:SetPoint("TOPLEFT", 12, -62)
     scroll:SetPoint("BOTTOMRIGHT", -30, 8)
     child:SetWidth(790)
-    child:SetHeight(900)
+    child:SetHeight(1150)
     Options.contentFrame = child
 
     Options.CreateGeneralTab()
@@ -191,6 +191,44 @@ function Options.CreateGeneralTab()
         if GF.App then GF.App.priceProbe = nil end
     end)
     y = y - 30
+
+    Options.autoScanCheck = Widgets.CreateCheckButton(frame, GF.L["Scan automatically when the auction house opens"],
+        GF.L["Native provider only. Scans when the auction house opens and every 15 minutes while it stays open. Off: nothing scans until you press Scan."])
+    Options.autoScanCheck:SetPoint("TOPLEFT", 0, y)
+    Options.autoScanCheck:SetChecked(GF.Settings.Get("autoScanOnOpen") == true)
+    Options.autoScanCheck:SetScript("OnClick", function(self) GF.UI.SetSetting("autoScanOnOpen", self:GetChecked() and true or false) end)
+    y = y - 30
+
+    Options.marketTipCheck = Widgets.CreateCheckButton(frame, GF.L["Show market value in item tooltips"],
+        GF.L["Market value, cheapest price, usual price and 7-day change from your stored scans."])
+    Options.marketTipCheck:SetPoint("TOPLEFT", 0, y)
+    Options.marketTipCheck:SetChecked(GF.Settings.Get("showMarketTooltip") ~= false)
+    Options.marketTipCheck:SetScript("OnClick", function(self) GF.UI.SetSetting("showMarketTooltip", self:GetChecked() and true or false) end)
+    y = y - 38
+
+    label = Widgets.CreateFontString(frame, GF.L["Flips: minimum margin %"], "GameFontNormal")
+    label:SetPoint("TOPLEFT", 0, y)
+    y = y - 18
+    Options.flipMarginBox = Widgets.CreateEditBox(frame, 80, 24, 5, true)
+    Options.flipMarginBox:SetPoint("TOPLEFT", 0, y)
+    Options.flipMarginBox:SetScript("OnEnterPressed", function(self)
+        local val = tonumber(self:GetText())
+        if val and val >= 0 then GF.UI.SetSetting("flipMinMargin", val) end
+        self:SetText(tostring(GF.Settings.Get("flipMinMargin") or 10))
+    end)
+    y = y - 38
+
+    label = Widgets.CreateFontString(frame, GF.L["Rare finds: percent below the usual price"], "GameFontNormal")
+    label:SetPoint("TOPLEFT", 0, y)
+    y = y - 18
+    Options.rareBox = Widgets.CreateEditBox(frame, 80, 24, 3, true)
+    Options.rareBox:SetPoint("TOPLEFT", 0, y)
+    Options.rareBox:SetScript("OnEnterPressed", function(self)
+        local val = tonumber(self:GetText())
+        if val and val >= 1 and val <= 95 then GF.UI.SetSetting("rareBelowPercent", val) end
+        self:SetText(tostring(GF.Settings.Get("rareBelowPercent") or 30))
+    end)
+    y = y - 38
 
     -- Tooltip Integration
     Options.tooltipCheck = Widgets.CreateCheckButton(frame, GF.L["Show Flip Tooltip"], GF.L["Show GoblinFlip info on item tooltips (vendor price, DE estimate)"])
@@ -592,6 +630,10 @@ function Options.Refresh()
     if w.commodityCheck then w.commodityCheck:SetChecked(GF.Settings.Get("allowCommodityPurchase") == true) end
     if w.standaloneCheck then w.standaloneCheck:SetChecked(GF.Settings.Get("standaloneMode") == true) end
     if w.autoIndexCheck then w.autoIndexCheck:SetChecked(GF.Settings.Get("autoIndexProfessions") ~= false) end
+    if w.autoScanCheck then w.autoScanCheck:SetChecked(GF.Settings.Get("autoScanOnOpen") == true) end
+    if w.marketTipCheck then w.marketTipCheck:SetChecked(GF.Settings.Get("showMarketTooltip") ~= false) end
+    if w.flipMarginBox then w.flipMarginBox:SetText(tostring(GF.Settings.Get("flipMinMargin") or 10)) end
+    if w.rareBox then w.rareBox:SetText(tostring(GF.Settings.Get("rareBelowPercent") or 30)) end
     if w.priceAutoCheck then w.priceAutoCheck:SetChecked(GF.Settings.Get("priceAuto") ~= false) end
     if w.tooltipCheck then w.tooltipCheck:SetChecked(GF.Settings.Get("showFlipTooltip") == true) end
     if w.contextMenuCheck then w.contextMenuCheck:SetChecked(GF.Settings.Get("showFlipContextMenu") == true) end

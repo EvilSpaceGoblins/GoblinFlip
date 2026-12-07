@@ -15,8 +15,8 @@ end
 local function short(key) return key:match("[^/]+$") or key end
 
 local function itemName(itemId)
-    local ok, name = pcall(function() return select(1, GetItemInfo(itemId)) end)
-    if ok and type(name) == "string" then return name end
+    local name = GF.Util.ItemName(itemId)
+    if name then return name end
     return "#" .. tostring(itemId)
 end
 

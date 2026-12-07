@@ -15,7 +15,7 @@ function UI.SelectPage(name)
     UI.page = name
     for id, page in pairs(UI.pages) do page:SetShown(id == name) end
     for id, button in pairs(UI.nav or {}) do UI.Theme.SetActive(button, id == name) end
-    local views = {crafting = UI.CraftingView, overview = UI.Overview, farm = UI.FarmView, characters = UI.CharactersView}
+    local views = {market = UI.MarketView, crafting = UI.CraftingView, overview = UI.Overview, farm = UI.FarmView, characters = UI.CharactersView}
     if views[name] and UI.pages[name] and not (UI.buildErrors and UI.buildErrors[name]) then
         local ok, err = pcall(views[name].Refresh)
         if not ok then GF.Util.Print("UI: " .. name .. " refresh failed: " .. tostring(err)) end
@@ -42,6 +42,7 @@ local TABS = {
     {"overview", "Overview", "Interface\\Icons\\INV_Misc_Coin_02"},
     {"dashboard", "Dashboard", "Interface\\Icons\\INV_Misc_Gem_01"},
     {"trade", "Opportunities", "Interface\\Icons\\INV_Misc_Note_01"},
+    {"market", "Market", "Interface\\Icons\\INV_Misc_Coin_01"},
     {"crafting", "Crafting", "Interface\\Icons\\INV_Misc_Gear_01"},
     {"plan", "Build & Sell", "Interface\\Icons\\INV_Misc_Gem_01"},
     {"farm", "Farm", "Interface\\Icons\\INV_Pick_02"},
@@ -199,7 +200,7 @@ function UI.Build(parent)
     end)
     -- Every page content frame needs anchors, or WoW gives it no size and draws nothing.
     for _, pair in ipairs({{"ledger", UI.LedgerView}, {"history", UI.History}, {"crafting", UI.CraftingView},
-        {"plan", UI.PlanView}, {"overview", UI.Overview}, {"dashboard", UI.Dashboard}, {"farm", UI.FarmView}, {"characters", UI.CharactersView}}) do
+        {"plan", UI.PlanView}, {"market", UI.MarketView}, {"overview", UI.Overview}, {"dashboard", UI.Dashboard}, {"farm", UI.FarmView}, {"characters", UI.CharactersView}}) do
         guard(pair[1], function() pair[2].Create(UI.pages[pair[1]]):SetAllPoints() end)
     end
     guard("options", function()
@@ -285,6 +286,7 @@ function UI.Notify(event)
         if UI.page == "crafting" and UI.CraftingView then UI.CraftingView.Refresh() end
         if UI.page == "dashboard" and UI.Dashboard then UI.Dashboard.Refresh() end
         if UI.page == "plan" and UI.PlanView then UI.PlanView.Refresh() end
+        if UI.page == "market" and UI.MarketView then UI.MarketView.Refresh() end
         if UI.page == "history" then UI.History.RefreshSnapshots() end
         if UI.page == "health" then
             local lines = {"GoblinFlip " .. GF.version .. " — feature health", ""}
