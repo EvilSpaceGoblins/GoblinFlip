@@ -1115,6 +1115,96 @@ test("settings page: category navigation switches tabs and the new switches writ
     eq(GF.Settings.Get("priceAuto"), O.priceAutoCheck:GetChecked() and true or false)
     GF.Settings.Set("autoIndexProfessions", true); GF.Settings.Set("priceAuto", true)
 end)
+test("price history: scan price is a quantity-weighted lower quartile, days roll up to medians", function()
+    local PH = GF.Domain.PriceHistory
+    local scan = PH.ScanPrices({
+        {itemId = 1, buyoutUnit = 100, quantity = 1}, {itemId = 1, buyoutUnit = 200, quantity = 10},
+        {itemId = 1, buyoutUnit = 10000, quantity = 1}, {itemId = 2, buyoutUnit = 50, quantity = 3},
+        {itemId = 3, buyoutUnit = 0, quantity = 1}, {itemId = 4, quantity = 1},
+    })
+    eq(scan[1].price, 200); eq(scan[1].min, 100); eq(scan[1].minQty, 1); eq(scan[1].qty, 12)   -- the lone 100 listing is not the price
+    eq(scan[2].price, 50); eq(scan[3], nil); eq(scan[4], nil)
+    local store, D = {}, 86400
+    local t0 = 20000 * D
+    PH.Record(store, {[1] = {price = 100, qty = 5, min = 90, minQty = 2}}, t0 + 100)
+    PH.Record(store, {[1] = {price = 300, qty = 6, min = 90, minQty = 2}}, t0 + 200)
+    PH.Record(store, {[1] = {price = 200, qty = 7, min = 80, minQty = 1}}, t0 + 300)
+    local s = PH.Stats(store.items[1], 20000)
+    eq(s.days, 1); eq(s.price, 200)                                 -- median of the day's three scans
+    for d = 1, 10 do PH.Record(store, {[1] = {price = 1000 + d, qty = 1, min = 900, minQty = 1}}, t0 + d * D) end
+    s = PH.Stats(store.items[1], 20010)
+    eq(s.days, 11); eq(s.price, 1010); eq(s.market, 1005); eq(s.usual, 1005)   -- median of 200 and 1001..1010
+    assert(s.change7 > 0 and s.change7 < 1, "7-day change is relative to the price a week earlier")
+    PH.Record(store, {[2] = {price = 5, qty = 1, min = 5, minQty = 1}}, t0 + 45 * D)
+    assert(store.items[1] == nil or PH.Stats(store.items[1], 20045) == nil, "data older than 30 days is dropped")
+    eq(PH.Stats(nil, 1), nil)
+    local e = {}
+    for i = 1, 12 do PH.Record({items = {[9] = e}}, {[9] = {price = i, qty = 1, min = i, minQty = 1}}, t0) end
+    eq(select(2, e.s:gsub(",", ",")) + 1 <= PH.MAX_SAMPLES, true)
+end)
+test("deals: flips need a margin and enough days, rare finds a deep discount; alerts fire once per crossing", function()
+    local PH = GF.Domain.PriceHistory
+    local store, D, t0 = {}, 86400, 20000 * 86400
+    for d = 0, 9 do
+        PH.Record(store, {[1] = {price = 1000, qty = 9, min = 1000, minQty = 3}, [2] = {price = 1000, qty = 9, min = 1000, minQty = 3},
+            [3] = {price = 1000, qty = 9, min = 1000, minQty = 3}}, t0 + d * D)
+    end
+    PH.Record(store, {[1] = {price = 700, qty = 9, min = 700, minQty = 3},     -- 30% under market: flip and rare
+        [2] = {price = 980, qty = 9, min = 980, minQty = 3},                   -- only 2% under: nothing
+        [4] = {price = 100, qty = 1, min = 100, minQty = 1}}, t0 + 10 * D)     -- new item, no history
+    local opts = {cut = 5, minProfit = 10, minMargin = 10, minDays = 3, rarePct = 25, rareDays = 4}
+    local flips, rares = PH.Deals(store, 20010, opts)
+    eq(#flips, 1); eq(flips[1].itemId, 1); eq(flips[1].buy, 700); eq(flips[1].profit, 950 - 700); eq(flips[1].qty, 3)
+    eq(#rares, 1); eq(rares[1].itemId, 1)
+    eq(#PH.Deals(store, 20010, {cut = 30, minProfit = 10, minMargin = 10, minDays = 3, rarePct = 25, rareDays = 4}), 0)   -- a high cut removes the flip
+    local alerts = {[1] = {below = 750}, [2] = {above = 5000}, [3] = {below = 10}}
+    local fired = PH.CheckAlerts(store, alerts)
+    eq(#fired, 1); eq(fired[1].itemId, 1); eq(fired[1].kind, "below")
+end)
+test("scan completion stores history; market info, deals, alerts, watchlist and tooltip lines use it", function()
+    local app = GF.App
+    local saved = {app.identity, GF.Settings.db.priceHistory, GF.Settings.db.priceAlerts, GF.Settings.db.watchlist, GF.Settings.db.settings.minProfit}
+    local D = 86400
+    local ok, err = pcall(function()
+        GF.Settings.db.priceHistory, GF.Settings.db.priceAlerts, GF.Settings.db.watchlist = nil, nil, nil
+        GF.Settings.db.settings.minProfit = 1
+        app.identity = {key = "hist", house = "horde"}
+        local now = app:Now()
+        for d = 6, 1, -1 do app:RecordHistory("hist", {[77] = {price = 1000, qty = 20, min = 1000, minQty = 4}}, now - d * D) end
+        local messages = #mock.messages
+        assert(app:SetPriceAlert(77, 800, nil))
+        app:RecordHistory("hist", {[77] = {price = 700, qty = 20, min = 650, minQty = 2}}, now)
+        eq(#mock.messages, messages + 1)                              -- the alert fired once
+        app:RecordHistory("hist", {[77] = {price = 690, qty = 20, min = 640, minQty = 2}}, now + 1)
+        eq(#mock.messages, messages + 1)                              -- and not again while the price stays under
+        local info = app:GetMarketInfo(77)
+        eq(info.cheapest, 640); eq(info.cheapestQty, 2); eq(info.market, 1000); assert(info.fresh)   -- one cheap day does not move the 14-day median
+        local flips = app:GetDeals()
+        eq(#flips, 1); eq(flips[1].itemId, 77); eq(flips[1].buy, 640)
+        app.identity.house = GF.Domain.Market.HOUSE_NEUTRAL
+        eq(app:AhCut(), 15)
+        app.identity.house = "horde"
+        app:SetWatched(77, true); assert(app:IsWatched(77)); app:SetWatched(77, false); assert(not app:IsWatched(77))
+        -- the price source falls back to the history for an item the latest scan missed
+        GF.Settings.db.priceSnapshot = {marketKey = "hist", observedAt = now, items = {}}
+        eq((app:GetItemPrice(77)), 695)   -- the day price: median of the two scans (700, 690)
+        -- tooltip lines
+        local lines = {}
+        local tip = {AddLine = function(_, text) lines[#lines + 1] = text end, AddDoubleLine = function(_, a, b) lines[#lines + 1] = a .. " " .. b end}
+        GF.UI.Tooltip.AddMarketLines(tip, 77, 5000)
+        assert(table.concat(lines, "\n"):find("Market value", 1, true) or GetLocale() == "deDE", table.concat(lines, "\n"))
+        assert(#lines >= 4, "market, cheapest, usual and 7-day lines expected")
+        SlashCmdList.GOBLINFLIP("alert 77 above 5g")
+        eq(app:PriceAlerts()[77].above, 50000)
+        SlashCmdList.GOBLINFLIP("alert 77 off")
+        eq(app:PriceAlerts()[77], nil)
+        GF.UI.SelectPage("market"); GF.UI.MarketView.Select(77)
+        eq(GF.UI.MarketView.selected, 77)
+    end)
+    app.identity, GF.Settings.db.priceHistory, GF.Settings.db.priceAlerts, GF.Settings.db.watchlist, GF.Settings.db.settings.minProfit = saved[1], saved[2], saved[3], saved[4], saved[5]
+    for i = #mock.messages, 1, -1 do if mock.messages[i]:find("Price alert", 1, true) or mock.messages[i]:find("Preisalarm", 1, true) then table.remove(mock.messages, i) end end
+    assert(ok, err)
+end)
 test("craft rows and shopping list use stored recipes and the price snapshot", function()
     local app = GF.App
     local savedIdentity, savedCharDB, savedSnap = app.identity, GF.CharDB, GF.Settings.db.priceSnapshot

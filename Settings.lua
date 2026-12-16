@@ -40,6 +40,10 @@ local DEFAULTS = {
     priceSources = {"scan"},
     priceAuto = true,
     autoIndexProfessions = true,
+    autoScanOnOpen = false,
+    showMarketTooltip = true,
+    flipMinMargin = 10,
+    rareBelowPercent = 30,
     soundFile = "Sound\\Interface\\AuctionWindowOpen.wav",
     minimapIcon = {
         hide = false,
@@ -100,11 +104,15 @@ local BOOLEAN_KEYS = {
     standaloneMode = true,
     priceAuto = true,
     autoIndexProfessions = true,
+    autoScanOnOpen = true,
+    showMarketTooltip = true,
 }
 
 local PERCENT_KEYS = {
     minRoi = {min = 0, max = 1000000},
     alertMinRoi = {min = 0, max = 1000000},
+    flipMinMargin = {min = 0, max = 1000},
+    rareBelowPercent = {min = 1, max = 95},
 }
 
 local RANGE_KEYS = {

@@ -257,6 +257,7 @@ function App:Initialize()
 
     -- Tooltip and context menu integration (optional, settings-controlled)
     GF.UI.Tooltip.SetEnabled(settingValue("showFlipTooltip", false) == true)
+    GF.UI.Tooltip.SetMarketEnabled(settingValue("showMarketTooltip", true) == true)
 
     -- Minimap icon
     if GF.UI and GF.UI.MinimapIcon then
@@ -411,6 +412,7 @@ function App:OnAuctionHouseOpened()
     if not (GF.UI and GF.UI.AttachToAuctionHouse) then return end
     GF.UI.AttachToAuctionHouse()
     if settingValue("standaloneMode", false) then GF.UI.Open(GF.UI.page) end
+    if settingValue("autoScanOnOpen", false) == true then self:ScheduleAutoScan(3) end
 end
 
 --- True while the auction house is open (see the notes inside on why a hidden frame is not proof).
@@ -614,6 +616,8 @@ function App:FinishNormalize(batch)
     end
     local snapshot = GF.Domain.PriceSource.BuildSnapshot(listings, batch.context.marketKey, batch.context.observedAt)
     if snapshot then GF.Settings.db.priceSnapshot = snapshot end
+    self.pendingHistory = {marketKey = batch.context.marketKey, observedAt = batch.context.observedAt,
+        prices = GF.Domain.PriceHistory.ScanPrices(listings)}
     self:SetScanState(STATE.RESOLVING_ITEMS, 1, nil)
     local generation = self.scanGeneration
     GF.ItemInfo:ResolveScan(listings, function()
@@ -779,6 +783,11 @@ function App:CompleteScan(normalized, vendor, disenchant)
         return
     end
 
+    local pending = self.pendingHistory
+    self.pendingHistory = nil
+    if pending and pending.marketKey == snapshot.marketKey then
+        self:RecordHistory(pending.marketKey, pending.prices, pending.observedAt or nowOf())
+    end
     self:RebuildVisible()
     self:TryAlerts(snapshot)
     self:SetScanState(STATE.READY, 1, nil)
@@ -937,6 +946,8 @@ function App:SetSetting(key, value)
         self:CheckDependencies()
     elseif key == "showFlipTooltip" then
         GF.UI.Tooltip.SetEnabled(value)
+    elseif key == "showMarketTooltip" then
+        GF.UI.Tooltip.SetMarketEnabled(value)
     end
     notify("settings", key)
     self:Save()
@@ -997,11 +1008,139 @@ function App:PriceProviders()
     return {
         scan = function(id, now)
             local snap = GF.Settings.db and GF.Settings.db.priceSnapshot
-            return GF.Domain.PriceSource.GetScanPrice(snap, self.identity and self.identity.key, id, now)
+            local key = self.identity and self.identity.key
+            local copper, age = GF.Domain.PriceSource.GetScanPrice(snap, key, id, now)
+            if copper then return copper, age end
+            local info = key and self:GetMarketInfo(id)
+            if info and info.price then return info.price, math.max(0, now - (info.at or 0)) end
         end,
         auctionator = PA and PA.Auctionator,
         tsm = PA and PA.TSM,
     }
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Price history, deals, alerts (see Domain/PriceHistory.lua)
+
+function App:HistoryStore(marketKey, create)
+    local db = GF.Settings.db
+    if type(db.priceHistory) ~= "table" then
+        if not create then return nil end
+        db.priceHistory = {}
+    end
+    local store = db.priceHistory[marketKey]
+    if not store and create then
+        store = {items = {}}
+        db.priceHistory[marketKey] = store
+    end
+    return store
+end
+
+--- The AH cut for the market in use: the neutral house takes 15%, the faction houses the setting.
+function App:AhCut()
+    if self.identity and self.identity.house == GF.Domain.Market.HOUSE_NEUTRAL then return 15 end
+    return settingValue("ahCutPercent", 5)
+end
+
+--- Alerts are {[itemId] = {below = copper, above = copper, active = {below, above}}}. One message per
+--- crossing, not per scan: an alert re-arms when the price leaves the limit again.
+function App:PriceAlerts()
+    local db = GF.Settings.db
+    if type(db.priceAlerts) ~= "table" then db.priceAlerts = {} end
+    return db.priceAlerts
+end
+
+function App:SetPriceAlert(itemId, below, above)
+    if type(itemId) ~= "number" then return false, "invalid_item" end
+    local alerts = self:PriceAlerts()
+    if not below and not above then alerts[itemId] = nil
+    else alerts[itemId] = {below = below, above = above, active = {}} end
+    self:Save()
+    notify("alerts")
+    return true
+end
+
+function App:RecordHistory(marketKey, prices, observedAt)
+    local PH = GF.Domain.PriceHistory
+    local store = self:HistoryStore(marketKey, true)
+    PH.Record(store, prices, observedAt)
+    self.dealsCache = nil
+    local fired = {}
+    for _, f in ipairs(PH.CheckAlerts(store, self:PriceAlerts())) do fired[f.itemId .. f.kind] = f end
+    for itemId, alert in pairs(self:PriceAlerts()) do
+        alert.active = alert.active or {}
+        for _, kind in ipairs({"below", "above"}) do
+            local f = fired[itemId .. kind]
+            if f and not alert.active[kind] then
+                alert.active[kind] = true
+                local name = GF.Util.ItemName(itemId) or ("#" .. itemId)
+                printMessage(string.format(GF.L["Price alert: %s is %s %s (now %s)"], name,
+                    kind == "below" and GF.L["below"] or GF.L["above"], GF.Util.FormatMoney(f.limit), GF.Util.FormatMoney(f.price)))
+                if settingValue("soundAlerts", false) and type(_G.PlaySound) == "function" then pcall(_G.PlaySound, 8959) end
+            elseif not f then
+                alert.active[kind] = nil
+            end
+        end
+    end
+end
+
+--- What the history knows about one item in the current market, or nil.
+--- {price (newest day), market (14 d), usual (30 d), change7 (%), days, cheapest, cheapestQty, at}
+function App:GetMarketInfo(itemId)
+    local key = self.identity and self.identity.key
+    local store = key and self:HistoryStore(key)
+    local entry = store and store.items[itemId]
+    local stats = entry and GF.Domain.PriceHistory.Stats(entry, GF.Domain.PriceHistory.DayOf(nowOf()))
+    if not stats then return nil end
+    stats.cheapest, stats.cheapestQty, stats.at = entry.m, entry.mq, entry.at
+    stats.fresh = entry.at == store.scanAt
+    return stats
+end
+
+--- Flip and rare-find deals among the items of the latest scan, cached per scan.
+function App:GetDeals()
+    local key = self.identity and self.identity.key
+    local store = key and self:HistoryStore(key)
+    if not store then return {}, {} end
+    local today = GF.Domain.PriceHistory.DayOf(nowOf())
+    local c = self.dealsCache
+    if c and c.key == key and c.scanAt == store.scanAt and c.today == today then return c.flips, c.rares end
+    local flips, rares = GF.Domain.PriceHistory.Deals(store, today, {
+        cut = self:AhCut(), minProfit = math.max(1, settingValue("minProfit", 100)),
+        minMargin = settingValue("flipMinMargin", 10), minDays = 3,
+        rarePct = settingValue("rareBelowPercent", 30), rareDays = 4,
+    })
+    self.dealsCache = {key = key, scanAt = store.scanAt, today = today, flips = flips, rares = rares}
+    return flips, rares
+end
+
+function App:IsWatched(itemId)
+    local w = GF.Settings.db.watchlist
+    return type(w) == "table" and w[itemId] == true
+end
+
+function App:SetWatched(itemId, on)
+    local db = GF.Settings.db
+    if type(db.watchlist) ~= "table" then db.watchlist = {} end
+    db.watchlist[itemId] = on and true or nil
+    self:Save()
+    notify("alerts")
+end
+
+--- Scan automatically when the AH opens and every 15 minutes while it stays open. Off by default:
+--- it only runs with the native provider (Auctionator needs its own Get All click).
+function App:ScheduleAutoScan(delay)
+    if self.autoScanPending then return end
+    self.autoScanPending = true
+    self:After(delay, function()
+        self.autoScanPending = false
+        if not self:IsAuctionHouseOpen() or settingValue("autoScanOnOpen", false) ~= true then return end
+        if settingValue("scanProvider", "auctionator") == "native" and not self.scanning
+            and nowOf() - (self.lastScanAt or 0) >= 900 then
+            pcall(self.RequestScan, self)
+        end
+        self:ScheduleAutoScan(900)
+    end)
 end
 
 function App:GetItemPrice(itemId)
@@ -1243,7 +1382,7 @@ function App:RequestMaterialPurchase(listing)
     if not GF.Util.IsCopper(listing.buyoutTotal) or listing.buyoutTotal <= 0 then return false, "invalid_buyout" end
     local name = listing.itemName
     if not name then
-        local ok, n = pcall(function() return select(1, GetItemInfo(listing.itemId)) end)
+        local ok, n = true, GF.Util.ItemName(listing.itemId)
         if ok and type(n) == "string" then name = n end
     end
     listing.itemName = name or ("#" .. tostring(listing.itemId))

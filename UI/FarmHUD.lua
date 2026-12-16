@@ -15,8 +15,9 @@ local function clock(seconds)
 end
 
 local function itemName(itemId)
-    local ok, name = pcall(function() return select(1, GetItemInfo(itemId)) end)
-    return (ok and type(name) == "string") and name or ("#" .. tostring(itemId))
+    local name = GF.Util.ItemName(itemId)
+    if name then return name end
+    return "#" .. tostring(itemId)
 end
 
 --- HUD lines from a farm status; separate so tests need no client.
